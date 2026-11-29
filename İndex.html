@@ -1,0 +1,2931 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Günəş Sistemi və Kosmik Sandbox 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #020409;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        .font-space {
+            font-family: 'Orbitron', sans-serif;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        .glass-panel {
+            background: rgba(9, 14, 26, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.75);
+        }
+        #labels-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            overflow: hidden;
+        }
+        .planet-label {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            will-change: transform, left, top;
+            transition: opacity 0.15s ease;
+            pointer-events: auto;
+            cursor: grab;
+        }
+        input[type="range"] {
+            accent-color: #38bdf8;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- 3D Kosmos Səhnəsi -->
+    <div id="canvas-container"></div>
+
+    <!-- Dinamik 3D Etiketlər -->
+    <div id="labels-layer"></div>
+
+    <!-- Üst İdarəetmə Paneli -->
+    <header class="fixed top-2 left-2 right-2 z-20 flex flex-wrap items-start justify-between gap-1.5 pointer-events-none">
+
+        <!-- Sol: Yığcam Günəş Kelvin və Yaşana Bilən Bölgə Kontrolu -->
+        <div class="glass-panel px-2.5 py-2 rounded-xl pointer-events-auto w-52 sm:w-60">
+            <div class="flex items-center justify-between mb-1">
+                <span class="font-space text-[10px] font-bold text-amber-400">☀️ GÜNƏŞ KELVİN</span>
+                <span id="kelvin-value" class="font-space text-[10px] font-extrabold text-amber-300">5778 K</span>
+            </div>
+            <input type="range" id="kelvin-slider" min="2500" max="25000" step="100" value="5778" class="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer">
+            <div class="mt-1 flex items-center justify-between text-[9px]">
+                <span class="text-emerald-400 font-semibold flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                    Yaşam Bölgəsi
+                </span>
+                <span id="sun-stage-label" class="text-slate-300 font-medium">Sarı Cırtdan</span>
+            </div>
+        </div>
+
+        <!-- Orta: Yığcam Məlumat Lenti + Sandbox Alətləri -->
+        <div class="flex flex-col items-center gap-1 pointer-events-auto max-w-full">
+            <div id="tip-banner" class="glass-panel px-2.5 py-1 rounded-xl text-[10px] text-sky-200 font-medium text-center max-w-xs sm:max-w-sm">
+                ✋ Asteroidləri çarpışdırıb Maqma Planet yarat, Metan Buludu ilə soyut!
+            </div>
+            <!-- Sandbox Hadisə Düymələri -->
+            <div class="flex flex-wrap justify-center gap-1">
+                <button onclick="spawnMethaneCloud()" class="glass-panel px-2 py-1 rounded-lg text-[10px] font-bold text-cyan-300 border-cyan-500/50 hover:bg-cyan-950/60">
+                    ☁️ Metan Buludu
+                </button>
+                <button onclick="spawnAsteroid()" class="glass-panel px-2 py-1 rounded-lg text-[10px] font-bold text-amber-200 border-amber-500/40 hover:bg-amber-950/60">
+                    ☄️ Asteroid
+                </button>
+                <button onclick="spawnBlackHole()" class="glass-panel px-2 py-1 rounded-lg text-[10px] font-bold text-purple-300 border-purple-500/50 hover:bg-purple-950/60">
+                    🕳️ Qara Dəlik
+                </button>
+                <button onclick="spawnWormholePair()" class="glass-panel px-2 py-1 rounded-lg text-[10px] font-bold text-indigo-300 border-indigo-500/50 hover:bg-indigo-950/60">
+                    🌀 Soxulcan Dəliyi
+                </button>
+                <button onclick="triggerSupernova()" class="glass-panel px-2 py-1 rounded-lg text-[10px] font-bold text-rose-300 border-rose-500/50 hover:bg-rose-950/60">
+                    💥 Supernova
+                </button>
+                <button onclick="clearSandboxEffects()" class="glass-panel px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-400 hover:text-white" title="Bulud və qara dəlikləri təmizlə">
+                    🧹
+                </button>
+            </div>
+        </div>
+
+        <!-- Sağ: Sistem, Planet Qoy, Sürət və Sıfırla Düymələri -->
+        <div class="flex items-center gap-1 pointer-events-auto">
+            <button onclick="switchStarSystem('galaxy_sandbox')" class="glass-panel px-2 py-1.5 rounded-lg text-[10px] font-bold text-purple-300 border-purple-400/50 bg-purple-950/50">
+                🌀 Qalaktika
+            </button>
+            <button onclick="toggleSystemMenu()" class="glass-panel px-2 py-1.5 rounded-lg text-[10px] font-bold text-amber-300 border-amber-400/50 bg-amber-950/50">
+                🌌 Sistem
+            </button>
+            <button onclick="toggleSpawnMenu()" class="glass-panel px-2 py-1.5 rounded-lg text-[10px] font-bold text-sky-300 border-sky-400/50 bg-sky-950/50">
+                🪐 Planet Qoy
+            </button>
+            <button onclick="toggleDragMode()" id="btn-drag-mode" class="glass-panel px-2 py-1.5 rounded-lg text-[10px] font-bold text-emerald-300 border-emerald-400/50 bg-emerald-950/50">
+                ✋ Tərpət
+            </button>
+            <button onclick="togglePause()" id="btn-pause" class="glass-panel px-2 py-1.5 rounded-lg text-[10px] font-bold text-amber-300">
+                ⏸️
+            </button>
+            <button onclick="resetSolarSystem()" class="glass-panel px-2 py-1.5 rounded-lg text-[10px] font-bold text-slate-200" title="Sistemi Yenilə">
+                🔄
+            </button>
+        </div>
+    </header>
+
+    <!-- QALAKTİKA İDARƏETMƏ PANELİ (Yalnız Qalaktika Rejimində Açılır) -->
+    <div id="galaxy-controls-bar" class="hidden fixed top-16 left-2 z-20 glass-panel p-2 rounded-xl border-purple-400/50 w-64 sm:w-72 pointer-events-auto space-y-1.5">
+        <div class="flex items-center justify-between border-b border-slate-700/70 pb-1">
+            <span class="font-space text-[10px] font-bold text-purple-300">🌀 QALAKTİKA TOQQUŞMA SANDBOX</span>
+            <span id="galaxy-count-badge" class="text-[9px] font-bold text-amber-300">8 Qalaktika</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1">
+            <button onclick="spawnGalaxyPreset('spiral')" class="px-2 py-1 rounded bg-indigo-950/80 hover:bg-indigo-800/80 border border-indigo-400/50 text-[9px] font-bold text-indigo-200">
+                🌀 + Spiral Qalaktika
+            </button>
+            <button onclick="spawnGalaxyPreset('sombrero')" class="px-2 py-1 rounded bg-amber-950/80 hover:bg-amber-800/80 border border-amber-400/50 text-[9px] font-bold text-amber-200">
+                🪐 + Halqalı Qalaktika
+            </button>
+            <button onclick="spawnGalaxyPreset('starburst')" class="px-2 py-1 rounded bg-rose-950/80 hover:bg-rose-800/80 border border-rose-400/50 text-[9px] font-bold text-rose-200">
+                ✨ + Ulduz Doğuşu Qal.
+            </button>
+            <button onclick="collideAllGalaxies()" class="px-2 py-1 rounded bg-purple-700/80 hover:bg-purple-600 border border-purple-300 text-[9px] font-extrabold text-white">
+                💥 Hamısını Çarpışdır!
+            </button>
+        </div>
+        <div id="galaxy-focus-list" class="space-y-1 max-h-36 overflow-y-auto pt-1 border-t border-slate-700/60"></div>
+    </div>
+
+    <!-- YUXARI İNSPEKTOR PANELİ -->
+    <aside id="inspector-panel" class="hidden fixed top-24 left-1/2 -translate-x-1/2 w-[92vw] max-w-md z-30 glass-panel p-2.5 rounded-xl border-sky-400/50">
+        <div class="flex items-center justify-between pb-1.5 mb-2 border-b border-slate-700/70">
+            <div class="flex items-center gap-2">
+                <h2 id="insp-name" class="font-space text-xs font-extrabold text-white">DÜNYA</h2>
+                <span id="insp-age" class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[9px] font-bold text-amber-300">⏳ 4.54 Milyard İl</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="insp-status" class="text-[9px] font-semibold text-emerald-400">🌿 Yaşana Bilən İqlim</span>
+                <button onclick="closeInspector()" class="text-slate-400 hover:text-white font-bold px-1.5 py-0.5 rounded bg-slate-800/70 text-[10px]">✕</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-12 gap-2 items-center">
+            <div class="col-span-5 bg-slate-900/90 p-1.5 rounded-lg border border-slate-700/60 flex flex-col items-center">
+                <div id="mini-3d-core" class="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center"></div>
+                <span class="text-[8px] text-sky-300 font-bold mt-0.5">🔬 3D İç Quruluş</span>
+            </div>
+
+            <div class="col-span-7 space-y-1 text-[9px]">
+                <div class="bg-slate-900/60 p-1.5 rounded border border-slate-700/40 space-y-0.5">
+                    <div class="text-slate-300"><span class="text-amber-400 font-semibold">Nüvə:</span> <span id="insp-core">Dəmir-Nikel</span></div>
+                    <div class="text-slate-300"><span class="text-orange-400 font-semibold">Mantiya:</span> <span id="insp-mantle">Silikat</span></div>
+                    <div class="text-slate-300"><span class="text-emerald-400 font-semibold">Səth:</span> <span id="insp-crust">Okean/Quru</span></div>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                    <span class="text-slate-300 w-10">Ölçü:</span>
+                    <button onclick="changeSelectedScale(-0.25)" class="px-1.5 py-0.5 rounded bg-slate-800 font-bold text-white">-</button>
+                    <input type="range" id="size-slider" min="0.4" max="3.5" step="0.1" value="1.0" class="w-full h-1 bg-slate-800 rounded-lg">
+                    <button onclick="changeSelectedScale(0.25)" class="px-1.5 py-0.5 rounded bg-slate-800 font-bold text-white">+</button>
+                    <span id="insp-size-val" class="font-bold text-amber-300 w-7 text-right">1.0x</span>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                    <span class="text-slate-300 w-10">Sürət:</span>
+                    <input type="range" id="speed-slider" min="0" max="3.5" step="0.1" value="1.0" class="w-full h-1 bg-slate-800 rounded-lg">
+                    <span id="insp-speed-val" class="font-bold text-sky-300 w-7 text-right">1.0x</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-5 gap-1 mt-2">
+            <button onclick="moveSelectedToZone('hot')" class="py-1 rounded bg-red-950/80 border border-red-500/40 text-[9px] font-bold text-red-200">🔥 İsit</button>
+            <button onclick="moveSelectedToZone('habitable')" class="py-1 rounded bg-emerald-950/80 border border-emerald-500/40 text-[9px] font-bold text-emerald-200">🌿 Yaşam</button>
+            <button onclick="moveSelectedToZone('cold')" class="py-1 rounded bg-cyan-950/80 border border-cyan-500/40 text-[9px] font-bold text-cyan-200">❄️ Dondur</button>
+            <button onclick="toggle3DCutaway()" class="py-1 rounded bg-indigo-600/40 border border-indigo-400/60 text-[9px] font-bold text-indigo-100">🔍 Kəsik</button>
+            <button onclick="addMoonToSelected()" class="py-1 rounded bg-sky-600/40 border border-sky-400/60 text-[9px] font-bold text-sky-100">🌙 Peyk</button>
+        </div>
+    </aside>
+
+    <!-- SİSTEM SEÇMƏ MENYUSU -->
+    <div id="system-select-menu" class="hidden fixed top-14 right-2 w-60 z-30 glass-panel p-2.5 rounded-xl border-amber-400/50">
+        <div class="flex items-center justify-between pb-1 mb-1.5 border-b border-slate-700/70">
+            <span class="font-space text-[10px] font-bold text-amber-300">🌌 ULDUZ SİSTEMİ SEÇ</span>
+            <button onclick="toggleSystemMenu()" class="text-slate-400 hover:text-white text-xs font-bold px-1">✕</button>
+        </div>
+        <div class="space-y-1.5">
+            <button onclick="switchStarSystem('solar')" class="w-full p-2 rounded-lg bg-slate-800/90 hover:bg-amber-950/70 border border-amber-500/40 text-left flex items-center gap-2">
+                <span class="text-base">☀️</span>
+                <div>
+                    <div class="text-[10px] font-bold text-white">Günəş Sistemi (1 Ulduz)</div>
+                    <div class="text-[8px] text-slate-400">Standart 12 göy cismi və Günəş</div>
+                </div>
+            </button>
+            <button onclick="switchStarSystem('trinary')" class="w-full p-2 rounded-lg bg-slate-800/90 hover:bg-rose-950/70 border border-rose-500/40 text-left flex items-center gap-2">
+                <span class="text-base">✨</span>
+                <div>
+                    <div class="text-[10px] font-bold text-amber-200">Üçlü Ulduz Sistemi (3 Ulduz)</div>
+                    <div class="text-[8px] text-slate-400">Alfa Sentavr tipli 3 ulduzlu rəqs</div>
+                </div>
+            </button>
+            <button onclick="switchStarSystem('trappist1')" class="w-full p-2 rounded-lg bg-slate-800/90 hover:bg-red-950/70 border border-red-500/40 text-left flex items-center gap-2">
+                <span class="text-base">🔴</span>
+                <div>
+                    <div class="text-[10px] font-bold text-rose-200">TRAPPIST-1 Sistemi (7 Planet)</div>
+                    <div class="text-[8px] text-slate-400">Qırmızı cırtdan və 7 Yer tipli ekzoplanet</div>
+                </div>
+            </button>
+            <button onclick="switchStarSystem('kepler186')" class="w-full p-2 rounded-lg bg-slate-800/90 hover:bg-emerald-950/70 border border-emerald-500/40 text-left flex items-center gap-2">
+                <span class="text-base">🌿</span>
+                <div>
+                    <div class="text-[10px] font-bold text-emerald-200">Kepler-186 Sistemi (5 Planet)</div>
+                    <div class="text-[8px] text-slate-400">Məşhur Yer tipli Kepler-186f və 4 planet</div>
+                </div>
+            </button>
+            <button onclick="switchStarSystem('kepler90')" class="w-full p-2 rounded-lg bg-slate-800/90 hover:bg-sky-950/70 border border-sky-500/40 text-left flex items-center gap-2">
+                <span class="text-base">🌟</span>
+                <div>
+                    <div class="text-[10px] font-bold text-sky-200">Kepler-90 Sistemi (8 Planet)</div>
+                    <div class="text-[8px] text-slate-400">Günəşə bənzər ulduz və 8 ekzoplanet</div>
+                </div>
+            </button>
+            <button onclick="switchStarSystem('stephenson218')" class="w-full p-2 rounded-lg bg-slate-800/90 hover:bg-orange-950/70 border border-orange-500/50 text-left flex items-center gap-2">
+                <span class="text-base">🔥</span>
+                <div>
+                    <div class="text-[10px] font-bold text-orange-300">Stephenson 2-18 (Hipernəhəng)</div>
+                    <div class="text-[8px] text-slate-400">Nəhəng qırmızı ulduz və 5 tam fərqli planet</div>
+                </div>
+            </button>
+            <button onclick="switchStarSystem('sirius')" class="w-full p-2 rounded-lg bg-slate-800/90 hover:bg-cyan-950/70 border border-cyan-400/50 text-left flex items-center gap-2">
+                <span class="text-base">🔵</span>
+                <div>
+                    <div class="text-[10px] font-bold text-cyan-200">Sirius Sistemi (Mavi + Ağ Cırtdan)</div>
+                    <div class="text-[8px] text-slate-400">Sirius A/B və özəl kristal/plazma planetlər</div>
+                </div>
+            </button>
+            <button onclick="switchStarSystem('galaxy_sandbox')" class="w-full p-2 rounded-lg bg-purple-950/90 hover:bg-purple-900/80 border border-purple-400/60 text-left flex items-center gap-2">
+                <span class="text-base">🌀</span>
+                <div>
+                    <div class="text-[10px] font-bold text-purple-200">Qalaktikalar Dünyası (Galaxy Collision)</div>
+                    <div class="text-[8px] text-slate-300">Qalaktikaları çarpışdır, Qara Dəlik və Nəhəng Ulduza bax</div>
+                </div>
+            </button>
+        </div>
+    </div>
+
+    <!-- PLANET QOYMA MENYUSU -->
+    <div id="spawn-planet-menu" class="hidden fixed bottom-12 right-2 w-72 sm:w-80 max-h-[75vh] overflow-y-auto z-30 glass-panel p-2.5 rounded-xl border-sky-400/50">
+        <div class="flex items-center justify-between pb-1 mb-1.5 border-b border-slate-700/70">
+            <span class="font-space text-[10px] font-bold text-sky-300">🪐 KOSMOSA GEZEGEN ƏLAVƏ ET</span>
+            <button onclick="toggleSpawnMenu()" class="text-slate-400 hover:text-white text-xs font-bold px-1">✕</button>
+        </div>
+
+        <!-- ÖZƏL GEZEGEN YARATMA PANELİ -->
+        <div class="bg-slate-900/90 p-2 rounded-lg border border-emerald-500/40 mb-2 space-y-1.5">
+            <div class="flex items-center justify-between">
+                <span class="font-space text-[9px] font-bold text-emerald-300">🛠️ ÖZƏL GEZEGEN YARAT</span>
+                <span id="custom-radius-label" class="text-[9px] font-bold text-amber-300">Ölçü: 1.5x</span>
+            </div>
+
+            <input type="text" id="custom-planet-name" placeholder="Planet adı (məs: Yeni Dünya)" class="w-full px-2 py-1 rounded bg-slate-800 border border-slate-600 text-[10px] text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400">
+
+            <div class="grid grid-cols-3 gap-1">
+                <button type="button" onclick="selectCustomSurface('magma')" id="surf-btn-magma" class="surf-btn px-1.5 py-1 rounded bg-orange-950/80 border border-orange-400 text-[9px] font-bold text-orange-200">🌋 Maqma</button>
+                <button type="button" onclick="selectCustomSurface('methane_ocean')" id="surf-btn-methane_ocean" class="surf-btn px-1.5 py-1 rounded bg-slate-800 border border-slate-600 text-[9px] font-bold text-cyan-200">🌊 Metan</button>
+                <button type="button" onclick="selectCustomSurface('earth')" id="surf-btn-earth" class="surf-btn px-1.5 py-1 rounded bg-slate-800 border border-slate-600 text-[9px] font-bold text-blue-200">💧 Sulu</button>
+                <button type="button" onclick="selectCustomSurface('arid')" id="surf-btn-arid" class="surf-btn px-1.5 py-1 rounded bg-slate-800 border border-slate-600 text-[9px] font-bold text-amber-300">🏜️ Quraq</button>
+                <button type="button" onclick="selectCustomSurface('soil')" id="surf-btn-soil" class="surf-btn px-1.5 py-1 rounded bg-slate-800 border border-slate-600 text-[9px] font-bold text-emerald-300">🌱 Torpaq</button>
+                <button type="button" onclick="selectCustomSurface('sand')" id="surf-btn-sand" class="surf-btn px-1.5 py-1 rounded bg-slate-800 border border-slate-600 text-[9px] font-bold text-yellow-200">🟨 Qum</button>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 text-[9px] text-slate-300">
+                <input type="range" id="custom-planet-radius" min="0.8" max="3.2" step="0.1" value="1.5" oninput="document.getElementById('custom-radius-label').innerText = 'Ölçü: ' + this.value + 'x'" class="w-full h-1 bg-slate-800 rounded-lg">
+                <label class="flex items-center gap-1 whitespace-nowrap cursor-pointer">
+                    <input type="checkbox" id="custom-planet-ring" class="accent-emerald-400">
+                    <span>🪐 Halqa</span>
+                </label>
+            </div>
+
+            <button onclick="createCustomUserPlanet()" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[10px] font-extrabold text-white shadow">
+                ✨ Özəl Gezegeni Kosmosa Qoy
+            </button>
+        </div>
+
+        <p class="text-[9px] text-slate-400 mb-1.5">Hazır göy cisimləri (2-3 Yupiter çarpışsa Cüce Ulduz olar):</p>
+        <div id="spawn-planet-grid" class="grid grid-cols-3 gap-1"></div>
+    </div>
+
+    <!-- Alt Planet Seçici Sürətli Menyu -->
+    <nav class="fixed bottom-1.5 left-1.5 right-1.5 sm:right-auto sm:max-w-xl z-20 glass-panel p-1.5 rounded-xl pointer-events-auto overflow-x-auto">
+        <div id="planet-quick-bar" class="flex items-center gap-1 min-w-max"></div>
+    </nav>
+
+    <script>
+        // ==========================================
+        // 1. GÖY CİSİMLƏRİ MƏLUMAT BAZASI
+        // ==========================================
+        const SOLAR_DATA = [
+            { id: 'mercury', name: 'Merkuri', icon: '🌑', dist: 14, radius: 1.0, speed: 1.55, age: '4.50 Milyard İl', texType: 'mercury', color: 0x8c8a86, coreColor: '#f97316', mantleColor: '#78716c', crustColor: '#8c8a86', coreDesc: 'Nəhəng Dəmir Nüvə', mantleDesc: 'Nazik Silikat', crustDesc: 'Boz Daş və Kraterlər', hasRing: false, icy: false, moons: [] },
+            { id: 'venus', name: 'Venera', icon: '🌕', dist: 20, radius: 1.45, speed: 1.25, age: '4.50 Milyard İl', texType: 'venus', color: 0xfacc15, coreColor: '#ef4444', mantleColor: '#d97706', crustColor: '#facc15', coreDesc: 'İsti Dəmir Nüvə', mantleDesc: 'Bazalt Mantiya', crustDesc: 'Qalın Sarı Buludlar', hasRing: false, icy: false, moons: [] },
+            { id: 'earth', name: 'Dünya', icon: '🌍', dist: 27, radius: 1.55, speed: 1.0, age: '4.54 Milyard İl', texType: 'earth', color: 0x2563eb, coreColor: '#fef08a', mantleColor: '#ea580c', crustColor: '#2563eb', coreDesc: 'Bərk/Maye Dəmir', mantleDesc: 'Maqma Mantiyası', crustDesc: 'Mavi Okean və Yaşıl Quru', hasRing: false, icy: false, moons: [{ name: 'Ay', r: 0.35, d: 2.7, s: 3.5, c: 0xd1d5db }] },
+            { id: 'mars', name: 'Mars', icon: '🔴', dist: 34, radius: 1.2, speed: 0.82, age: '4.60 Milyard İl', texType: 'mars', color: 0xc2410c, coreColor: '#f97316', mantleColor: '#9a3412', crustColor: '#c2410c', coreDesc: 'Dəmir-Kükürd', mantleDesc: 'Sakit Mantiya', crustDesc: 'Paslanmış Dəmir Oksidi', hasRing: false, icy: false, moons: [{ name: 'Fobos', r: 0.18, d: 1.9, s: 4.5, c: 0x9ca3af }] },
+            { id: 'ceres', name: 'Serera', icon: '🪨', dist: 40, radius: 0.78, speed: 0.72, age: '4.57 Milyard İl', texType: 'mercury', color: 0x78716c, coreColor: '#94a3b8', mantleColor: '#38bdf8', crustColor: '#78716c', coreDesc: 'Daşlı Nüvə', mantleDesc: 'Yeraltı Buz Qatı', crustDesc: 'Duzlu Daş Qabıq', hasRing: false, icy: true, moons: [] },
+            { id: 'jupiter', name: 'Yupiter', icon: '🟠', dist: 50, radius: 3.3, speed: 0.52, age: '4.60 Milyard İl', texType: 'jupiter', color: 0xd97706, coreColor: '#fde047', mantleColor: '#38bdf8', crustColor: '#d97706', coreDesc: 'Qaya və Buz Nüvə', mantleDesc: 'Metalik Hidrogen', crustDesc: 'Qaz Fırtınaları', hasRing: false, icy: false, jupiterCount: 1, moons: [{ name: 'Avropa', r: 0.36, d: 4.6, s: 2.8, c: 0xe0f2fe }, { name: 'Qanimed', r: 0.45, d: 5.8, s: 2.1, c: 0x94a3b8 }] },
+            { id: 'saturn', name: 'Saturn', icon: '🪐', dist: 63, radius: 2.8, speed: 0.41, age: '4.50 Milyard İl', texType: 'saturn', color: 0xeab308, coreColor: '#facc15', mantleColor: '#7dd3fc', crustColor: '#eab308', coreDesc: 'Sıx Qaya Nüvə', mantleDesc: 'Maye Hidrogen', crustDesc: 'Qızılı Qaz və Halqa', hasRing: true, icy: false, moons: [{ name: 'Titan', r: 0.44, d: 6.6, s: 2.2, c: 0xf59e0b }] },
+            { id: 'uranus', name: 'Uran', icon: '🔵', dist: 75, radius: 2.1, speed: 0.32, age: '4.50 Milyard İl', texType: 'ice', color: 0x38bdf8, coreColor: '#cbd5e1', mantleColor: '#0284c7', crustColor: '#38bdf8', coreDesc: 'Buzlu Qaya Nüvə', mantleDesc: 'Su-Ammonyak Buzu', crustDesc: 'Metan Atmosferi', hasRing: true, icy: true, moons: [] },
+            { id: 'neptune', name: 'Neptun', icon: '🌀', dist: 86, radius: 2.05, speed: 0.26, age: '4.50 Milyard İl', texType: 'ice', color: 0x1d4ed8, coreColor: '#e2e8f0', mantleColor: '#1e40af', crustColor: '#1d4ed8', coreDesc: 'Qaya-Buz Nüvə', mantleDesc: 'İsti Sıx Buz', crustDesc: 'Küləkli Mavi Qaz', hasRing: false, icy: true, moons: [{ name: 'Triton', r: 0.34, d: 3.3, s: -2.6, c: 0xbae6fd }] },
+            { id: 'pluto', name: 'Pluton', icon: '❄️', dist: 96, radius: 0.85, speed: 0.21, age: '4.50 Milyard İl', texType: 'ice', color: 0xcbd5e1, coreColor: '#64748b', mantleColor: '#bae6fd', crustColor: '#f1f5f9', coreDesc: 'Silikat Nüvə', mantleDesc: 'Su Buzu Qatı', crustDesc: 'Donmuş Azot', hasRing: false, icy: true, moons: [] },
+            { id: 'eris', name: 'Eris', icon: '⚪', dist: 105, radius: 0.88, speed: 0.17, age: '4.50 Milyard İl', texType: 'ice', color: 0xf8fafc, coreColor: '#94a3b8', mantleColor: '#e0f2fe', crustColor: '#ffffff', coreDesc: 'Qayalı Nüvə', mantleDesc: 'Buz Mantiyası', crustDesc: 'Parlaq Metan Buzu', hasRing: false, icy: true, moons: [] },
+            { id: 'makemake', name: 'Makemake', icon: '🟤', dist: 114, radius: 0.82, speed: 0.14, age: '4.50 Milyard İl', texType: 'ice', color: 0xb45309, coreColor: '#78350f', mantleColor: '#bae6fd', crustColor: '#d97706', coreDesc: 'Buz-Qaya Nüvə', mantleDesc: 'Donmuş Su Qatı', crustDesc: 'Qırmızımtıl Buz', hasRing: false, icy: true, moons: [] },
+            { id: 'proxima_b', name: 'Proxima b', icon: '🌍', dist: 28, radius: 1.48, speed: 1.05, age: '4.85 Milyard İl', texType: 'earth', color: 0x10b981, coreColor: '#fef08a', mantleColor: '#ea580c', crustColor: '#10b981', coreDesc: 'Sıx Dəmir Nüvə', mantleDesc: 'Aktiv Silikat Mantiya', crustDesc: 'Yaşana Bilən Okean və Quru', hasRing: false, icy: false, moons: [], spawnOnly: true },
+            { id: 'proxima_c', name: 'Proxima c', icon: '🧊', dist: 46, radius: 2.15, speed: 0.58, age: '4.85 Milyard İl', texType: 'ice', color: 0x38bdf8, coreColor: '#94a3b8', mantleColor: '#0284c7', crustColor: '#7dd3fc', coreDesc: 'Super-Dünya Qaya Nüvə', mantleDesc: 'Yüksək Təzyiqli Buz', crustDesc: 'Metan və Buz Halqalı Səth', hasRing: true, icy: true, moons: [], spawnOnly: true },
+            { id: 'neutron_star', name: 'Neytron Ulduzu', icon: '💠', dist: 55, radius: 1.05, speed: 0.38, age: '10.5 Milyard İl (Supernova Qalığı)', texType: 'neutron', stage: 'neutron_star', coreColor: '#ffffff', mantleColor: '#38bdf8', crustColor: '#0284c7', coreDesc: 'Kvark-Neytron Sıx Nüvəsi', mantleDesc: 'Superaxıcı Neytronlar', crustDesc: 'Dəmir Kristal Qabıq + Pulsar Şüası', hasRing: false, icy: false, moons: [], spawnOnly: true },
+            { id: 'magnetar', name: 'Maqnetar', icon: '🧲', dist: 60, radius: 1.15, speed: 0.34, age: '0.01 Milyard İl (Gənc Maqnit Ulduz)', texType: 'magnetar', stage: 'magnetar', coreColor: '#f0abfc', mantleColor: '#c084fc', crustColor: '#9333ea', coreDesc: 'İfrat Sıx Neytron-Kvark Nüvəsi', mantleDesc: '10¹⁵ Qaus Maqnit Plazması', crustDesc: 'Maqnit Qabıq + Qamma Partlayış Şüaları', hasRing: false, icy: false, moons: [], spawnOnly: true }
+        ];
+
+        const ALPHA_CENTAURI_DATA = [
+            { id: 'alpha_ab', name: 'Alfa Sentavr Ab', icon: '🟠', dist: 23, radius: 1.75, speed: 1.15, age: '5.30 Milyard İl', texType: 'venus', color: 0xf59e0b, coreColor: '#ef4444', mantleColor: '#d97706', crustColor: '#f59e0b', coreDesc: 'İsti Metalik Nüvə', mantleDesc: 'Sıx Silikat Qatı', crustDesc: 'İsti Qızılı Atmosfer', hasRing: false, icy: false, moons: [] },
+            { id: 'alpha_bb', name: 'Alfa Sentavr Bb', icon: '🪨', dist: 32, radius: 1.25, speed: 0.92, age: '5.30 Milyard İl', texType: 'mars', color: 0xd97706, coreColor: '#f97316', mantleColor: '#9a3412', crustColor: '#d97706', coreDesc: 'Dəmir-Nikel Nüvə', mantleDesc: 'Qayalı Mantiya', crustDesc: 'Qırmızı-Boz Qayalı Səth', hasRing: false, icy: false, moons: [] },
+            { id: 'proxima_d', name: 'Proxima d', icon: '🌑', dist: 42, radius: 0.85, speed: 0.78, age: '4.85 Milyard İl', texType: 'mercury', color: 0x9ca3af, coreColor: '#f97316', mantleColor: '#78716c', crustColor: '#9ca3af', coreDesc: 'Böyük Dəmir Nüvə', mantleDesc: 'Nazik Qaya Qatı', crustDesc: 'Kraterli Sub-Dünya Səthi', hasRing: false, icy: false, moons: [] },
+            { id: 'proxima_b', name: 'Proxima b', icon: '🌍', dist: 52, radius: 1.5, speed: 0.65, age: '4.85 Milyard İl', texType: 'earth', color: 0x10b981, coreColor: '#fef08a', mantleColor: '#ea580c', crustColor: '#10b981', coreDesc: 'Sıx Dəmir Nüvə', mantleDesc: 'Maqma Mantiyası', crustDesc: 'Okeanlı Yaşana Bilən Ekzoplanet', hasRing: false, icy: false, moons: [{ name: 'Proxima Ayı', r: 0.3, d: 2.5, s: 3.2, c: 0xd1d5db }] },
+            { id: 'proxima_c', name: 'Proxima c', icon: '🧊', dist: 72, radius: 2.2, speed: 0.44, age: '4.85 Milyard İl', texType: 'ice', color: 0x38bdf8, coreColor: '#cbd5e1', mantleColor: '#0284c7', crustColor: '#7dd3fc', coreDesc: 'Buz-Qaya Nüvə', mantleDesc: 'Dərin Buz Okeanı', crustDesc: 'Halqalı Soyuq Super-Dünya', hasRing: true, icy: true, moons: [] },
+            { id: 'centauri_giant', name: 'Sentavr Buz Nəhəngi', icon: '🌀', dist: 90, radius: 2.45, speed: 0.31, age: '5.30 Milyard İl', texType: 'ice', color: 0x1d4ed8, coreColor: '#e2e8f0', mantleColor: '#1e40af', crustColor: '#1d4ed8', coreDesc: 'Sıx Buz Nüvə', mantleDesc: 'Ammonyak-Su Mantiyası', crustDesc: 'Mavi Metan Fırtınaları', hasRing: false, icy: true, moons: [{ name: 'Sentavr I', r: 0.38, d: 3.8, s: 2.4, c: 0xbae6fd }] }
+        ];
+
+        const TRAPPIST1_DATA = [
+            { id: 'trappist_b', name: 'TRAPPIST-1b', icon: '🌋', dist: 12, radius: 1.25, speed: 1.85, age: '7.60 Milyard İl', texType: 'magma', color: 0xea580c, coreColor: '#fef08a', mantleColor: '#dc2626', crustColor: '#ea580c', coreDesc: 'İsti Dəmir Nüvə', mantleDesc: 'Qaynar Vulkanik Mantiya', crustDesc: 'Qalın Atmosferli İsti Qaya', hasRing: false, icy: false, moons: [] },
+            { id: 'trappist_c', name: 'TRAPPIST-1c', icon: '🟠', dist: 16, radius: 1.22, speed: 1.55, age: '7.60 Milyard İl', texType: 'venus', color: 0xf59e0b, coreColor: '#ef4444', mantleColor: '#d97706', crustColor: '#f59e0b', coreDesc: 'Sıx Metalik Nüvə', mantleDesc: 'Silikat Mantiya', crustDesc: 'Quru və İsti Qayalı Səth', hasRing: false, icy: false, moons: [] },
+            { id: 'trappist_d', name: 'TRAPPIST-1d', icon: '🏜️', dist: 20.5, radius: 0.98, speed: 1.32, age: '7.60 Milyard İl', texType: 'mars', color: 0xd97706, coreColor: '#f97316', mantleColor: '#9a3412', crustColor: '#d97706', coreDesc: 'Kiçik Dəmir Nüvə', mantleDesc: 'Qayalı Mantiya', crustDesc: 'Sub-Dünya Səhra və Alatoranlıq', hasRing: false, icy: false, moons: [] },
+            { id: 'trappist_e', name: 'TRAPPIST-1e', icon: '🌍', dist: 25, radius: 1.15, speed: 1.12, age: '7.60 Milyard İl', texType: 'earth', color: 0x10b981, coreColor: '#fef08a', mantleColor: '#ea580c', crustColor: '#10b981', coreDesc: 'Dəmir-Nikel Nüvə', mantleDesc: 'Aktiv Silikat Mantiya', crustDesc: 'Maye Su Okeanlı Yaşana Bilən Dünya', hasRing: false, icy: false, moons: [] },
+            { id: 'trappist_f', name: 'TRAPPIST-1f', icon: '🌊', dist: 30, radius: 1.24, speed: 0.94, age: '7.60 Milyard İl', texType: 'methane_ocean', color: 0x0ea5e9, coreColor: '#cbd5e1', mantleColor: '#0284c7', crustColor: '#0ea5e9', coreDesc: 'Qaya-Dəmir Nüvə', mantleDesc: 'Dərin Su və Buz Qatı', crustDesc: 'Qlobal Okeanlı Ekzoplanet', hasRing: false, icy: false, moons: [] },
+            { id: 'trappist_g', name: 'TRAPPIST-1g', icon: '🧊', dist: 35.5, radius: 1.34, speed: 0.78, age: '7.60 Milyard İl', texType: 'ice', color: 0x38bdf8, coreColor: '#94a3b8', mantleColor: '#0369a1', crustColor: '#7dd3fc', coreDesc: 'Böyük Qaya Nüvə', mantleDesc: 'Yüksək Təzyiqli Buz', crustDesc: 'Buzlu Okean və Atmosfer', hasRing: false, icy: true, moons: [] },
+            { id: 'trappist_h', name: 'TRAPPIST-1h', icon: '❄️', dist: 41.5, radius: 0.94, speed: 0.64, age: '7.60 Milyard İl', texType: 'ice', color: 0xe0f2fe, coreColor: '#64748b', mantleColor: '#bae6fd', crustColor: '#f8fafc', coreDesc: 'Silikat Nüvə', mantleDesc: 'Qalın Su Buzu', crustDesc: 'Donmuş Buz Səthi', hasRing: false, icy: true, moons: [] }
+        ];
+
+        const KEPLER186_DATA = [
+            { id: 'k186_b', name: 'Kepler-186b', icon: '🌋', dist: 14, radius: 1.15, speed: 1.75, age: '4.00 Milyard İl', texType: 'magma', color: 0xea580c, coreColor: '#fef08a', mantleColor: '#dc2626', crustColor: '#ea580c', coreDesc: 'İsti Dəmir Nüvə', mantleDesc: 'Ərimiş Silikat', crustDesc: 'İsti Qayalı Səth', hasRing: false, icy: false, moons: [] },
+            { id: 'k186_c', name: 'Kepler-186c', icon: '🟠', dist: 19, radius: 1.32, speed: 1.42, age: '4.00 Milyard İl', texType: 'venus', color: 0xf59e0b, coreColor: '#ef4444', mantleColor: '#d97706', crustColor: '#f59e0b', coreDesc: 'Sıx Metalik Nüvə', mantleDesc: 'Bazalt Mantiya', crustDesc: 'Qalın İsti Atmosfer', hasRing: false, icy: false, moons: [] },
+            { id: 'k186_d', name: 'Kepler-186d', icon: '🏜️', dist: 24, radius: 1.45, speed: 1.18, age: '4.00 Milyard İl', texType: 'arid', color: 0xb45309, coreColor: '#f97316', mantleColor: '#78350f', crustColor: '#92400e', coreDesc: 'Dəmir-Nikel Nüvə', mantleDesc: 'Quru Silikat', crustDesc: 'Quraq Super-Dünya Səthi', hasRing: false, icy: false, moons: [] },
+            { id: 'k186_e', name: 'Kepler-186e', icon: '🪨', dist: 30, radius: 1.34, speed: 0.96, age: '4.00 Milyard İl', texType: 'mars', color: 0xc2410c, coreColor: '#f97316', mantleColor: '#9a3412', crustColor: '#c2410c', coreDesc: 'Dəmir Nüvə', mantleDesc: 'Sakit Mantiya', crustDesc: 'Qırmızı-Qəhvəyi Qaya', hasRing: false, icy: false, moons: [] },
+            { id: 'k186_f', name: 'Kepler-186f', icon: '🌍', dist: 41, radius: 1.25, speed: 0.72, age: '4.00 Milyard İl', texType: 'earth', color: 0x10b981, coreColor: '#fef08a', mantleColor: '#ea580c', crustColor: '#10b981', coreDesc: 'Dəmir-Nikel Nüvə', mantleDesc: 'Aktiv Silikat Mantiya', crustDesc: 'Yaşana Bilən Okean və Quru', hasRing: false, icy: false, moons: [{ name: '186f-I', r: 0.25, d: 2.2, s: 3.1, c: 0xd1d5db }] }
+        ];
+
+        const KEPLER90_DATA = [
+            { id: 'k90_b', name: 'Kepler-90b', icon: '🌑', dist: 14, radius: 1.35, speed: 1.65, age: '2.00 Milyard İl', texType: 'mercury', color: 0x8c8a86, coreColor: '#f97316', mantleColor: '#78716c', crustColor: '#8c8a86', coreDesc: 'Sıx Dəmir Nüvə', mantleDesc: 'Qayalı Mantiya', crustDesc: 'İsti Super-Dünya', hasRing: false, icy: false, moons: [] },
+            { id: 'k90_c', name: 'Kepler-90c', icon: '🌕', dist: 19, radius: 1.25, speed: 1.42, age: '2.00 Milyard İl', texType: 'venus', color: 0xfacc15, coreColor: '#ef4444', mantleColor: '#d97706', crustColor: '#facc15', coreDesc: 'İsti Dəmir Nüvə', mantleDesc: 'Bazalt Mantiya', crustDesc: 'Sarı İsti Atmosfer', hasRing: false, icy: false, moons: [] },
+            { id: 'k90_i', name: 'Kepler-90i', icon: '🌋', dist: 24, radius: 1.38, speed: 1.22, age: '2.00 Milyard İl', texType: 'magma', color: 0xea580c, coreColor: '#fef08a', mantleColor: '#dc2626', crustColor: '#ea580c', coreDesc: 'Dəmir-Nikel Nüvə', mantleDesc: 'Qaynar Maqma', crustDesc: '420°C İsti Qayalı Səth', hasRing: false, icy: false, moons: [] },
+            { id: 'k90_d', name: 'Kepler-90d', icon: '🌍', dist: 31, radius: 2.35, speed: 0.96, age: '2.00 Milyard İl', texType: 'earth', color: 0x2563eb, coreColor: '#fef08a', mantleColor: '#0284c7', crustColor: '#2563eb', coreDesc: 'Qaya-Buz Nüvə', mantleDesc: 'Dərin Okean Qatı', crustDesc: 'Mini-Neptun və Okean', hasRing: false, icy: false, moons: [] },
+            { id: 'k90_e', name: 'Kepler-90e', icon: '🔵', dist: 40, radius: 2.25, speed: 0.76, age: '2.00 Milyard İl', texType: 'ice', color: 0x38bdf8, coreColor: '#cbd5e1', mantleColor: '#0284c7', crustColor: '#38bdf8', coreDesc: 'Buzlu Qaya Nüvə', mantleDesc: 'Su-Ammonyak Qatı', crustDesc: 'Mavi Qaz Atmosferi', hasRing: false, icy: true, moons: [] },
+            { id: 'k90_f', name: 'Kepler-90f', icon: '🌀', dist: 50, radius: 2.40, speed: 0.60, age: '2.00 Milyard İl', texType: 'methane_ocean', color: 0x0ea5e9, coreColor: '#cbd5e1', mantleColor: '#1e40af', crustColor: '#0ea5e9', coreDesc: 'Sıx Qaya Nüvə', mantleDesc: 'Maye Qaz Mantiyası', crustDesc: 'Fırtınalı Mini-Neptun', hasRing: false, icy: true, moons: [] },
+            { id: 'k90_g', name: 'Kepler-90g', icon: '🪐', dist: 64, radius: 3.10, speed: 0.44, age: '2.00 Milyard İl', texType: 'saturn', color: 0xeab308, coreColor: '#facc15', mantleColor: '#7dd3fc', crustColor: '#eab308', coreDesc: 'Sıx Qaya Nüvə', mantleDesc: 'Metalik Hidrogen', crustDesc: 'Halqalı Qaz Nəhəngi', hasRing: true, icy: false, moons: [{ name: '90g-I', r: 0.36, d: 5.5, s: 2.4, c: 0xfde047 }] },
+            { id: 'k90_h', name: 'Kepler-90h', icon: '🟠', dist: 80, radius: 3.55, speed: 0.32, age: '2.00 Milyard İl', texType: 'jupiter', color: 0xd97706, coreColor: '#fde047', mantleColor: '#38bdf8', crustColor: '#d97706', coreDesc: 'Nəhəng Qaya Nüvə', mantleDesc: 'Metalik Hidrogen', crustDesc: 'Super-Yupiter Qaz Nəhəngi', hasRing: false, icy: false, jupiterCount: 1, moons: [{ name: '90h-I', r: 0.42, d: 5.2, s: 2.2, c: 0xe2e8f0 }] }
+        ];
+
+        const STEPHENSON218_DATA = [
+            { id: 'st_ignis', name: 'İgnis-18', icon: '🌋', dist: 34, radius: 1.65, speed: 1.05, age: '0.02 Milyard İl', texType: 'magma', stage: 'magma', color: 0xea580c, coreColor: '#fef08a', mantleColor: '#dc2626', crustColor: '#ea580c', coreDesc: 'Qaynar Dəmir Nüvə', mantleDesc: 'Ərimiş Silikat Okeanı', crustDesc: 'Hipernəhəngə Yaxın Maqma Dünyası', hasRing: false, icy: false, moons: [] },
+            { id: 'st_karmos', name: 'Karmos-II', icon: '🏜️', dist: 48, radius: 2.10, speed: 0.82, age: '0.02 Milyard İl', texType: 'arid', color: 0xb45309, coreColor: '#f97316', mantleColor: '#78350f', crustColor: '#92400e', coreDesc: 'Sıx Metalik Nüvə', mantleDesc: 'Quru Bazalt Mantiya', crustDesc: 'Qırmızı Kanyonlu Super-Dünya', hasRing: false, icy: false, moons: [{ name: 'Karmos Ayı', r: 0.32, d: 3.1, s: 2.8, c: 0xfdba74 }] },
+            { id: 'st_aurelia', name: 'Aurelia-18', icon: '🌿', dist: 64, radius: 1.85, speed: 0.64, age: '0.02 Milyard İl', texType: 'earth', color: 0x10b981, coreColor: '#fef08a', mantleColor: '#ea580c', crustColor: '#10b981', coreDesc: 'Maqnitli Dəmir Nüvə', mantleDesc: 'Aktiv Tektonik Mantiya', crustDesc: 'Yaşıl Qitələr və İsti Okean', hasRing: false, icy: false, moons: [{ name: 'Aurelia I', r: 0.35, d: 2.8, s: 3.1, c: 0xe2e8f0 }, { name: 'Aurelia II', r: 0.24, d: 3.8, s: 2.2, c: 0xbae6fd }] },
+            { id: 'st_kronos', name: 'Kronos-Majör', icon: '🪐', dist: 86, radius: 3.75, speed: 0.45, age: '0.02 Milyard İl', texType: 'saturn', color: 0xf59e0b, coreColor: '#facc15', mantleColor: '#38bdf8', crustColor: '#f59e0b', coreDesc: 'Nəhəng Qaya-Buz Nüvə', mantleDesc: 'Metalik Hidrogen', crustDesc: 'Qoşa Halqalı Super-Nəhəng', hasRing: true, icy: false, moons: [{ name: 'Titanya-18', r: 0.48, d: 6.4, s: 2.0, c: 0xfde047 }] },
+            { id: 'st_kriyos', name: 'Kriyos-18', icon: '🧊', dist: 112, radius: 2.65, speed: 0.31, age: '0.02 Milyard İl', texType: 'methane_ocean', color: 0x0ea5e9, coreColor: '#cbd5e1', mantleColor: '#0284c7', crustColor: '#0ea5e9', coreDesc: 'Buzlu Silikat Nüvə', mantleDesc: 'Dərin Metan-Su Okeanı', crustDesc: 'Mavi Buzlu Okean Dünyası', hasRing: true, icy: true, moons: [{ name: 'Kriyos-I', r: 0.38, d: 4.5, s: 2.5, c: 0xe0f2fe }] }
+        ];
+
+        const SIRIUS_DATA = [
+            { id: 'sir_adamas', name: 'Adamas-A', icon: '💎', dist: 22, radius: 1.45, speed: 1.35, age: '0.24 Milyard İl', texType: 'diamond_crystal', siriusMech: 'crystal_prism', color: 0x67e8f9, coreColor: '#ffffff', mantleColor: '#38bdf8', crustColor: '#a5f3fc', coreDesc: 'Saf Almaz Kristal Nüvə', mantleDesc: 'Sıx Karbon-Kristal Qatı', crustDesc: 'İşığı Sındıran Almaz Səth', hasRing: false, icy: false, moons: [] },
+            { id: 'sir_ion', name: 'İon-Sfera', icon: '⚡', dist: 33, radius: 1.85, speed: 1.05, age: '0.24 Milyard İl', texType: 'plasma_storm', siriusMech: 'ion_shield', color: 0xa855f7, coreColor: '#f0abfc', mantleColor: '#7e22ce', crustColor: '#c084fc', coreDesc: 'Maqnit-Plazma Nüvə', mantleDesc: 'İonlaşmış Qaz Okeanı', crustDesc: 'Elektrik Fırtınalı Plazma Qabığı', hasRing: false, icy: false, moons: [{ name: 'Volt-I', r: 0.28, d: 2.8, s: 3.6, c: 0xe879f9 }] },
+            { id: 'sir_thalassa', name: 'Talassa-B', icon: '💠', dist: 46, radius: 1.75, speed: 0.80, age: '0.24 Milyard İl', texType: 'emerald_archipelago', siriusMech: 'tidal_glow', color: 0x14b8a6, coreColor: '#fef08a', mantleColor: '#0d9488', crustColor: '#2dd4bf', coreDesc: 'Aktiv Dəmir Nüvə', mantleDesc: 'İsti Silikat Mantiya', crustDesc: 'Firuzəyi Okean və Kristal Adalar', hasRing: false, icy: false, moons: [{ name: 'Nereida-S', r: 0.34, d: 2.7, s: 2.9, c: 0x99f6e4 }] },
+            { id: 'sir_selenis', name: 'Selenis-Majör', icon: '🪐', dist: 64, radius: 3.25, speed: 0.54, age: '0.24 Milyard İl', texType: 'silver_giant', siriusMech: 'silver_aurora', color: 0xe2e8f0, coreColor: '#bae6fd', mantleColor: '#64748b', crustColor: '#f8fafc', coreDesc: 'Sıx Buz-Qaya Nüvə', mantleDesc: 'Gümüşü Hidrogen-Helium', crustDesc: 'Platin Zolaqlı Buz Halqalı Nəhəng', hasRing: true, icy: true, moons: [{ name: 'Selena-I', r: 0.42, d: 5.4, s: 2.3, c: 0xffffff }] },
+            { id: 'sir_vesper', name: 'Krio-Vesper', icon: '❄️', dist: 84, radius: 2.15, speed: 0.38, age: '0.24 Milyard İl', texType: 'cryo_violet', siriusMech: 'white_dwarf_pulse', color: 0x818cf8, coreColor: '#e0e7ff', mantleColor: '#4f46e5', crustColor: '#a5b4fc', coreDesc: 'Donmuş Kristal Nüvə', mantleDesc: 'Maye Azot-Buz Qatı', crustDesc: 'Bənövşəyi Buz Kristalları', hasRing: false, icy: true, moons: [] }
+        ];
+
+        // ==========================================
+        // 2. PROSEDURAL PLANET SƏTH TEKSTURALARI
+        // ==========================================
+        const textureCache = {};
+        function getPlanetTexture(type) {
+            if (textureCache[type]) return textureCache[type];
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            if (type === 'neutron') {
+                ctx.fillStyle = '#0284c7';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#e0f2fe';
+                for (let y = 0; y < 128; y += 12) {
+                    ctx.fillRect(0, y, 256, 4);
+                }
+                ctx.fillStyle = '#ffffff';
+                for (let i = 0; i < 28; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.random() * 256, Math.random() * 128, 3 + Math.random() * 5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (type === 'magnetar') {
+                const magGrad = ctx.createLinearGradient(0, 0, 256, 128);
+                magGrad.addColorStop(0, '#581c87');
+                magGrad.addColorStop(0.5, '#9333ea');
+                magGrad.addColorStop(1, '#0284c7');
+                ctx.fillStyle = magGrad;
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.strokeStyle = '#f5d0fe';
+                ctx.lineWidth = 2.5;
+                for (let y = 8; y < 128; y += 14) {
+                    ctx.beginPath();
+                    for (let x = 0; x <= 256; x += 16) {
+                        ctx.lineTo(x, y + Math.sin(x * 0.1 + y) * 5);
+                    }
+                    ctx.stroke();
+                }
+            } else if (type === 'mercury') {
+                ctx.fillStyle = '#78716c';
+                ctx.fillRect(0, 0, 256, 128);
+                for (let i = 0; i < 45; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.random() * 256, Math.random() * 128, 3 + Math.random() * 10, 0, Math.PI * 2);
+                    ctx.fillStyle = i % 2 === 0 ? '#57534e' : '#a8a29e';
+                    ctx.fill();
+                }
+            } else if (type === 'venus') {
+                const grad = ctx.createLinearGradient(0, 0, 0, 128);
+                grad.addColorStop(0, '#eab308');
+                grad.addColorStop(0.3, '#fef08a');
+                grad.addColorStop(0.6, '#f59e0b');
+                grad.addColorStop(1, '#fde047');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+                for (let y = 8; y < 128; y += 16) {
+                    ctx.fillRect(0, y, 256, 6);
+                }
+            } else if (type === 'earth') {
+                ctx.fillStyle = '#1d4ed8';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#16a34a';
+                for (let i = 0; i < 18; i++) {
+                    ctx.beginPath();
+                    ctx.ellipse(Math.random() * 256, 20 + Math.random() * 88, 14 + Math.random() * 22, 8 + Math.random() * 14, Math.random(), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.fillStyle = 'rgba(255,255,255,0.25)';
+                for (let i = 0; i < 12; i++) {
+                    ctx.fillRect(Math.random() * 200, Math.random() * 120, 45, 3);
+                }
+            } else if (type === 'mars') {
+                const marsGrad = ctx.createLinearGradient(0, 0, 0, 128);
+                marsGrad.addColorStop(0, '#9a3412');
+                marsGrad.addColorStop(0.5, '#c2410c');
+                marsGrad.addColorStop(1, '#7c2d12');
+                ctx.fillStyle = marsGrad;
+                ctx.fillRect(0, 0, 256, 128);
+                for (let i = 0; i < 55; i++) {
+                    ctx.beginPath();
+                    ctx.ellipse(
+                        Math.random() * 256,
+                        Math.random() * 128,
+                        8 + Math.random() * 24,
+                        3 + Math.random() * 8,
+                        (Math.random() - 0.5) * 0.4,
+                        0,
+                        Math.PI * 2
+                    );
+                    ctx.fillStyle = i % 3 === 0 ? 'rgba(124, 45, 18, 0.55)' : (i % 3 === 1 ? 'rgba(234, 88, 12, 0.45)' : 'rgba(154, 52, 18, 0.5)');
+                    ctx.fill();
+                }
+            } else if (type === 'magma') {
+                ctx.fillStyle = '#ea580c';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#fef08a';
+                for (let i = 0; i < 35; i++) {
+                    ctx.fillRect(Math.random() * 256, Math.random() * 128, 18, 2);
+                }
+                ctx.fillStyle = '#292524';
+                for (let i = 0; i < 22; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.random() * 256, Math.random() * 128, 4 + Math.random() * 9, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (type === 'methane_ocean') {
+                ctx.fillStyle = '#0e7490';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#d97706';
+                for (let i = 0; i < 16; i++) {
+                    ctx.beginPath();
+                    ctx.ellipse(Math.random() * 256, Math.random() * 128, 16 + Math.random() * 20, 9 + Math.random() * 12, 0.3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (type === 'red_dwarf') {
+                ctx.fillStyle = '#b91c1c';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#f97316';
+                for (let i = 0; i < 30; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.random() * 256, Math.random() * 128, 6 + Math.random() * 14, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (type === 'brown_dwarf') {
+                const bdGrad = ctx.createLinearGradient(0, 0, 0, 128);
+                bdGrad.addColorStop(0, '#451a03');
+                bdGrad.addColorStop(0.5, '#7c2d12');
+                bdGrad.addColorStop(1, '#3b0764');
+                ctx.fillStyle = bdGrad;
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = 'rgba(234, 88, 12, 0.35)';
+                for (let y = 10; y < 128; y += 16) {
+                    ctx.fillRect(0, y, 256, 5);
+                }
+            } else if (type === 'jupiter') {
+                const bands = ['#78350f', '#fef3c7', '#b45309', '#fde68a', '#92400e', '#fed7aa', '#9a3412', '#fef9c3'];
+                for (let y = 0; y < 128; y += 6) {
+                    ctx.fillStyle = bands[Math.floor(y / 6) % bands.length];
+                    ctx.fillRect(0, y, 256, 6);
+                }
+                ctx.fillStyle = '#c2410c';
+                ctx.beginPath();
+                ctx.ellipse(165, 82, 18, 11, 0, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (type === 'saturn') {
+                const bands = ['#ca8a04', '#fef08a', '#eab308', '#fef9c3', '#a16207'];
+                for (let y = 0; y < 128; y += 8) {
+                    ctx.fillStyle = bands[(y / 8) % bands.length];
+                    ctx.fillRect(0, y, 256, 8);
+                }
+            } else if (type === 'arid') {
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.strokeStyle = '#451a03';
+                ctx.lineWidth = 1.5;
+                for (let i = 0; i < 38; i++) {
+                    ctx.beginPath();
+                    const sx = Math.random() * 256;
+                    const sy = Math.random() * 128;
+                    ctx.moveTo(sx, sy);
+                    ctx.lineTo(sx + (Math.random() - 0.5) * 35, sy + (Math.random() - 0.5) * 35);
+                    ctx.stroke();
+                }
+            } else if (type === 'soil') {
+                ctx.fillStyle = '#3f2e21';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#16a34a';
+                for (let i = 0; i < 24; i++) {
+                    ctx.beginPath();
+                    ctx.ellipse(Math.random() * 256, Math.random() * 128, 12 + Math.random() * 16, 6 + Math.random() * 10, Math.random(), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (type === 'sand') {
+                const sandGrad = ctx.createLinearGradient(0, 0, 0, 128);
+                sandGrad.addColorStop(0, '#eab308');
+                sandGrad.addColorStop(0.5, '#fde047');
+                sandGrad.addColorStop(1, '#ca8a04');
+                ctx.fillStyle = sandGrad;
+                ctx.fillRect(0, 0, 256, 128);
+            } else if (type === 'diamond_crystal') {
+                const diaGrad = ctx.createLinearGradient(0, 0, 256, 128);
+                diaGrad.addColorStop(0, '#0891b2');
+                diaGrad.addColorStop(0.5, '#67e8f9');
+                diaGrad.addColorStop(1, '#ffffff');
+                ctx.fillStyle = diaGrad;
+                ctx.fillRect(0, 0, 256, 128);
+            } else if (type === 'plasma_storm') {
+                ctx.fillStyle = '#2e1065';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.strokeStyle = '#e879f9';
+                ctx.lineWidth = 2.2;
+                for (let i = 0; i < 24; i++) {
+                    ctx.beginPath();
+                    let lx = Math.random() * 256;
+                    let ly = Math.random() * 128;
+                    ctx.moveTo(lx, ly);
+                    for (let s = 0; s < 5; s++) {
+                        lx += (Math.random() - 0.5) * 28;
+                        ly += (Math.random() - 0.5) * 24;
+                        ctx.lineTo(lx, ly);
+                    }
+                    ctx.stroke();
+                }
+            } else if (type === 'emerald_archipelago') {
+                ctx.fillStyle = '#0f766e';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#5eead4';
+                for (let i = 0; i < 26; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.random() * 256, Math.random() * 128, 4 + Math.random() * 11, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (type === 'silver_giant') {
+                const sbands = ['#475569', '#f8fafc', '#94a3b8', '#e0f2fe', '#64748b', '#ffffff'];
+                for (let y = 0; y < 128; y += 6) {
+                    ctx.fillStyle = sbands[Math.floor(y / 6) % sbands.length];
+                    ctx.fillRect(0, y, 256, 6);
+                }
+            } else if (type === 'cryo_violet') {
+                ctx.fillStyle = '#312e81';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#a5b4fc';
+                for (let i = 0; i < 32; i++) {
+                    ctx.fillRect(Math.random() * 256, Math.random() * 128, 12, 4);
+                }
+            } else {
+                ctx.fillStyle = '#bae6fd';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#e0f2fe';
+                for (let i = 0; i < 20; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.random() * 256, Math.random() * 128, 6 + Math.random() * 12, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            textureCache[type] = tex;
+            return tex;
+        }
+
+        // ==========================================
+        // 3. THREE.JS SƏHNƏ, İŞIQ VƏ KAMERA
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const labelsLayer = document.getElementById('labels-layer');
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 1500);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        const miniScene = new THREE.Scene();
+        const miniCamera = new THREE.PerspectiveCamera(40, 1, 0.1, 20);
+        miniCamera.position.set(0, 1.4, 3.3);
+        miniCamera.lookAt(0, 0, 0);
+        const miniRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        miniRenderer.setSize(64, 64);
+        document.getElementById('mini-3d-core').appendChild(miniRenderer.domElement);
+        miniScene.add(new THREE.AmbientLight(0xffffff, 1.4));
+
+        const miniPlanetGroup = new THREE.Group();
+        const miniOuterSphere = new THREE.Mesh(
+            new THREE.SphereGeometry(1.05, 24, 24, 0, Math.PI * 1.35),
+            new THREE.MeshStandardMaterial({ color: 0x2563eb, side: THREE.DoubleSide })
+        );
+        const miniMantleSphere = new THREE.Mesh(
+            new THREE.SphereGeometry(0.75, 24, 24, 0, Math.PI * 1.55),
+            new THREE.MeshBasicMaterial({ color: 0xea580c, side: THREE.DoubleSide })
+        );
+        const miniCoreSphere = new THREE.Mesh(
+            new THREE.SphereGeometry(0.42, 24, 24),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        miniPlanetGroup.add(miniOuterSphere, miniMantleSphere, miniCoreSphere);
+        miniScene.add(miniPlanetGroup);
+
+        const ambientLight = new THREE.AmbientLight(0x475569, 1.35);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.PointLight(0xffedd5, 3.2, 480);
+        sunLight.position.set(0, 0, 0);
+        scene.add(sunLight);
+
+        function createStars() {
+            const geo = new THREE.BufferGeometry();
+            const count = 3200;
+            const pos = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const r = 180 + Math.random() * 480;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                pos[i * 3 + 1] = r * Math.cos(phi);
+                pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 1.0, transparent: true, opacity: 0.85 });
+            scene.add(new THREE.Points(geo, mat));
+        }
+        createStars();
+
+        // ==========================================
+        // 4. GÜNƏŞ, KELVİN, SUPERNOVA VƏ SİSTEMLƏR
+        // ==========================================
+        let currentSystemType = 'solar';
+        let sunKelvin = 5778;
+        let sunRadius = 5.2;
+        let habInner = 23;
+        let habOuter = 32;
+        let sunAlive = true;
+        let supernovaWave = null;
+        let companionStars = [];
+
+        const sunGroup = new THREE.Group();
+        const sunMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 40), sunMat);
+        sunMesh.scale.set(sunRadius, sunRadius, sunRadius);
+        sunGroup.add(sunMesh);
+
+        const sunGlowMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.28, side: THREE.BackSide });
+        const sunGlow = new THREE.Mesh(new THREE.SphereGeometry(1.32, 32, 32), sunGlowMat);
+        sunGlow.scale.set(sunRadius, sunRadius, sunRadius);
+        sunGroup.add(sunGlow);
+        scene.add(sunGroup);
+
+        let habZoneMesh = null;
+        function updateHabitableZoneMesh() {
+            if (habZoneMesh) {
+                scene.remove(habZoneMesh);
+                habZoneMesh.geometry.dispose();
+            }
+            const geo = new THREE.RingGeometry(habInner, habOuter, 96);
+            const mat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.14 });
+            habZoneMesh = new THREE.Mesh(geo, mat);
+            habZoneMesh.rotation.x = -Math.PI / 2;
+            habZoneMesh.position.set(sunGroup.position.x, -0.05, sunGroup.position.z);
+            scene.add(habZoneMesh);
+        }
+
+        function updateSunKelvin(k) {
+            sunKelvin = k;
+            document.getElementById('kelvin-value').innerText = `${k} K`;
+            let stageText = 'Sarı Cırtdan';
+
+            if (k < 3800) {
+                sunMat.color.setHex(0xef4444);
+                sunGlowMat.color.setHex(0xb91c1c);
+                sunLight.color.setHex(0xfca5a5);
+                sunRadius = 3.1 + ((k - 2500) / 1300) * 1.1;
+                stageText = 'Qırmızı Cırtdan';
+            } else if (k < 5200) {
+                sunMat.color.setHex(0xf97316);
+                sunGlowMat.color.setHex(0xea580c);
+                sunLight.color.setHex(0xfdba74);
+                sunRadius = 4.6;
+                stageText = 'Narıncı Ulduz';
+            } else if (k < 6500) {
+                sunMat.color.setHex(0xfef08a);
+                sunGlowMat.color.setHex(0xf59e0b);
+                sunLight.color.setHex(0xffedd5);
+                sunRadius = currentSystemType === 'trinary' ? 3.8 : 5.2;
+                stageText = 'Sarı Cırtdan';
+            } else if (k < 11000) {
+                sunMat.color.setHex(0xffffff);
+                sunGlowMat.color.setHex(0xe0f2fe);
+                sunLight.color.setHex(0xffffff);
+                sunRadius = 7.4;
+                stageText = 'Ağ Ulduz';
+            } else {
+                sunMat.color.setHex(0x38bdf8);
+                sunGlowMat.color.setHex(0x0284c7);
+                sunLight.color.setHex(0xbae6fd);
+                sunRadius = 9.5 + ((k - 11000) / 14000) * 11.5;
+                stageText = 'Mavi Supernəhəng';
+            }
+
+            document.getElementById('sun-stage-label').innerText = stageText;
+            if (sunAlive) {
+                sunMesh.scale.set(sunRadius, sunRadius, sunRadius);
+                sunGlow.scale.set(sunRadius, sunRadius, sunRadius);
+            }
+
+            const ratio = k / 5778;
+            habInner = Math.max(sunRadius + 3.5, 22 * Math.pow(ratio, 1.35));
+            habOuter = habInner + 9.5 * Math.pow(ratio, 0.9);
+            updateHabitableZoneMesh();
+        }
+
+        document.getElementById('kelvin-slider').addEventListener('input', e => {
+            updateSunKelvin(parseInt(e.target.value, 10));
+        });
+
+        function clearCompanionStars() {
+            companionStars.forEach(cs => {
+                scene.remove(cs.group);
+                scene.remove(cs.light);
+            });
+            companionStars = [];
+        }
+
+        function buildTrinaryStars() {
+            clearCompanionStars();
+            sunRadius = 3.8;
+            sunMesh.scale.set(sunRadius, sunRadius, sunRadius);
+            sunGlow.scale.set(sunRadius, sunRadius, sunRadius);
+
+            const star2Group = new THREE.Group();
+            const star2Mesh = new THREE.Mesh(
+                new THREE.SphereGeometry(3.2, 32, 32),
+                new THREE.MeshBasicMaterial({ color: 0xf97316 })
+            );
+            const star2Glow = new THREE.Mesh(
+                new THREE.SphereGeometry(4.2, 32, 32),
+                new THREE.MeshBasicMaterial({ color: 0xea580c, transparent: true, opacity: 0.3 })
+            );
+            star2Group.add(star2Mesh, star2Glow);
+            const star2Light = new THREE.PointLight(0xf97316, 2.2, 350);
+            scene.add(star2Group, star2Light);
+
+            const star3Group = new THREE.Group();
+            const star3Mesh = new THREE.Mesh(
+                new THREE.SphereGeometry(2.1, 28, 28),
+                new THREE.MeshBasicMaterial({ color: 0xef4444 })
+            );
+            const star3Glow = new THREE.Mesh(
+                new THREE.SphereGeometry(2.9, 28, 28),
+                new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.32 })
+            );
+            star3Group.add(star3Mesh, star3Glow);
+            const star3Light = new THREE.PointLight(0xef4444, 1.6, 280);
+            scene.add(star3Group, star3Light);
+
+            companionStars.push(
+                { name: 'Alfa Sentavr B', group: star2Group, light: star2Light, dist: 8.5, angle: Math.PI, speed: 0.65, radius: 3.2, mass: 650 },
+                { name: 'Proksima Sentavr', group: star3Group, light: star3Light, dist: 62, angle: 0.8, speed: 0.35, radius: 2.1, mass: 340 }
+            );
+        }
+
+        function buildSiriusStars() {
+            clearCompanionStars();
+            sunRadius = 6.8;
+            sunMat.color.setHex(0xe0f2fe);
+            sunGlowMat.color.setHex(0x38bdf8);
+            sunLight.color.setHex(0xe0f2fe);
+            sunLight.intensity = 3.8;
+            sunMesh.scale.set(sunRadius, sunRadius, sunRadius);
+            sunGlow.scale.set(sunRadius, sunRadius, sunRadius);
+            document.getElementById('sun-stage-label').innerText = 'Mavi-Ağ Ulduz (Sirius A)';
+
+            const siriusBGroup = new THREE.Group();
+            const siriusBMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(1.75, 28, 28),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            const siriusBGlow = new THREE.Mesh(
+                new THREE.SphereGeometry(2.6, 28, 28),
+                new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42 })
+            );
+            const wdRing = new THREE.Mesh(
+                new THREE.TorusGeometry(3.2, 0.08, 12, 48),
+                new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.65 })
+            );
+            wdRing.rotation.x = Math.PI / 2.2;
+            siriusBGroup.add(siriusBMesh, siriusBGlow, wdRing);
+            const siriusBLight = new THREE.PointLight(0x7dd3fc, 2.4, 300);
+            scene.add(siriusBGroup, siriusBLight);
+
+            const siriusCGroup = new THREE.Group();
+            const siriusCMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.62, 20, 20),
+                new THREE.MeshBasicMaterial({ color: 0xf0f9ff })
+            );
+            const siriusCGlow = new THREE.Mesh(
+                new THREE.SphereGeometry(1.0, 20, 20),
+                new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.45 })
+            );
+            siriusCGroup.add(siriusCMesh, siriusCGlow);
+            const siriusCLight = new THREE.PointLight(0xe0f2fe, 1.1, 140);
+            scene.add(siriusCGroup, siriusCLight);
+
+            companionStars.push(
+                { name: 'Sirius B (Ağ Cırtdan)', group: siriusBGroup, light: siriusBLight, ring: wdRing, dist: 14.5, angle: 0.4, speed: 0.72, radius: 1.75, mass: 420 },
+                { name: 'Sirius C (Kiçik Ağ Yoldaş)', group: siriusCGroup, light: siriusCLight, dist: 4.4, angle: 1.2, speed: 2.35, radius: 0.62, mass: 120 }
+            );
+        }
+
+        // ==========================================
+        // 5. PLANETLƏR, PEYKLƏR VƏ SİSTEM DƏYİŞMƏ
+        // ==========================================
+        let bodies = [];
+        let blackHoles = [];
+        let methaneClouds = [];
+        let wormholes = [];
+        let particles = [];
+        let galaxies = [];
+        let draggedGalaxy = null;
+        let isPaused = false;
+        let dragMode = true;
+        let selectedBody = null;
+
+        function setTip(text) {
+            const el = document.getElementById('tip-banner');
+            if (el) el.innerText = text;
+        }
+
+        function spawnExplosion(origin, colorHex, count = 24) {
+            for (let i = 0; i < count; i++) {
+                const pMesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.18 + Math.random() * 0.25, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 })
+                );
+                pMesh.position.copy(origin);
+                scene.add(pMesh);
+
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI;
+                const spd = 4 + Math.random() * 14;
+                const vel = new THREE.Vector3(
+                    Math.sin(phi) * Math.cos(theta) * spd,
+                    Math.cos(phi) * spd * 0.65,
+                    Math.sin(phi) * Math.sin(theta) * spd
+                );
+                const maxLife = 0.65 + Math.random() * 0.55;
+                particles.push({ mesh: pMesh, vel, life: maxLife, maxLife });
+            }
+        }
+
+        function updateOrbitRing(b) {
+            if (!b || !b.orbitLine) return;
+            scene.remove(b.orbitLine);
+            b.orbitLine.geometry.dispose();
+            const r = Math.max(1.2, b.orbitRadius || 10);
+            const geo = new THREE.RingGeometry(Math.max(0.8, r - 0.1), r + 0.1, 96);
+            const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.16 });
+            b.orbitLine = new THREE.Mesh(geo, mat);
+            b.orbitLine.rotation.x = -Math.PI / 2;
+            b.orbitLine.position.set(sunGroup.position.x, 0, sunGroup.position.z);
+            scene.add(b.orbitLine);
+        }
+
+        function toggleSystemMenu() {
+            document.getElementById('system-select-menu').classList.toggle('hidden');
+            document.getElementById('spawn-planet-menu').classList.add('hidden');
+        }
+
+        function toggleSpawnMenu() {
+            document.getElementById('spawn-planet-menu').classList.toggle('hidden');
+            document.getElementById('system-select-menu').classList.add('hidden');
+        }
+
+        function switchStarSystem(sysType) {
+            currentSystemType = sysType;
+            document.getElementById('system-select-menu').classList.add('hidden');
+            resetSolarSystem();
+        }
+
+        // ==========================================
+        // 6. QALAKTİKA TOQQUŞMA SANDBOX MEXANİZMASI
+        // ==========================================
+        function clearGalaxies() {
+            galaxies.forEach(g => {
+                scene.remove(g.group);
+                if (g.labelEl) g.labelEl.remove();
+                if (g.bhLabelEl) g.bhLabelEl.remove();
+                if (g.starLabelEl) g.starLabelEl.remove();
+            });
+            galaxies = [];
+            draggedGalaxy = null;
+            renderGalaxyFocusList();
+        }
+
+        function createGalaxy(cfg) {
+            const group = new THREE.Group();
+            group.position.copy(cfg.pos || new THREE.Vector3(0, 0, 0));
+
+            const starCount = cfg.starCount || 1600;
+            const positions = new Float32Array(starCount * 3);
+            const colors = new Float32Array(starCount * 3);
+            const cCore = new THREE.Color(cfg.coreColor || 0xfef08a);
+            const cArm = new THREE.Color(cfg.armColor || 0x38bdf8);
+            const galRadius = cfg.radius || 28;
+            const arms = cfg.arms || 4;
+
+            for (let i = 0; i < starCount; i++) {
+                const t = Math.pow(Math.random(), 0.75);
+                const dist = 2.2 + t * galRadius;
+                const armAngle = (i % arms) * ((Math.PI * 2) / arms);
+                const twist = dist * 0.16;
+                const spread = (Math.random() - 0.5) * (0.45 + t * 0.7);
+                const angle = armAngle + twist + spread;
+                const ySpread = (Math.random() - 0.5) * (2.6 * (1 - t * 0.65));
+
+                positions[i * 3] = Math.cos(angle) * dist;
+                positions[i * 3 + 1] = ySpread;
+                positions[i * 3 + 2] = Math.sin(angle) * dist;
+
+                const mixed = cCore.clone().lerp(cArm, Math.min(1, t * 1.25));
+                colors[i * 3] = mixed.r;
+                colors[i * 3 + 1] = mixed.g;
+                colors[i * 3 + 2] = mixed.b;
+            }
+
+            const starGeo = new THREE.BufferGeometry();
+            starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            starGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            const starMat = new THREE.PointsMaterial({
+                size: 0.72,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.92
+            });
+            const starPoints = new THREE.Points(starGeo, starMat);
+            group.add(starPoints);
+
+            const bhRadius = cfg.bhRadius || 2.2;
+            const bhMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(bhRadius, 28, 28),
+                new THREE.MeshBasicMaterial({ color: 0x000000 })
+            );
+            const bhDisk = new THREE.Mesh(
+                new THREE.RingGeometry(bhRadius * 1.25, bhRadius * 2.9, 48),
+                new THREE.MeshBasicMaterial({
+                    color: cfg.diskColor || 0xc084fc,
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: 0.88
+                })
+            );
+            bhDisk.rotation.x = -Math.PI / 2.3;
+            group.add(bhMesh, bhDisk);
+
+            const giantRadius = cfg.giantStarRadius || 1.65;
+            const giantDist = galRadius * 0.55;
+            const giantAngle = Math.random() * Math.PI * 2;
+            const giantGroup = new THREE.Group();
+            const giantMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(giantRadius, 24, 24),
+                new THREE.MeshBasicMaterial({ color: cfg.giantStarColor || 0xf97316 })
+            );
+            const giantGlow = new THREE.Mesh(
+                new THREE.SphereGeometry(giantRadius * 1.45, 24, 24),
+                new THREE.MeshBasicMaterial({
+                    color: cfg.giantStarColor || 0xf97316,
+                    transparent: true,
+                    opacity: 0.32
+                })
+            );
+            giantGroup.add(giantMesh, giantGlow);
+            giantGroup.position.set(Math.cos(giantAngle) * giantDist, 0.4, Math.sin(giantAngle) * giantDist);
+            group.add(giantGroup);
+
+            const hitSphere = new THREE.Mesh(
+                new THREE.SphereGeometry(galRadius * 0.85, 16, 16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            group.add(hitSphere);
+
+            scene.add(group);
+
+            const labelEl = document.createElement('div');
+            labelEl.className = 'planet-label px-2 py-0.5 rounded bg-purple-950/90 border border-purple-400/60 text-[10px] font-bold text-purple-100 whitespace-nowrap';
+            labelEl.innerText = `🌀 ${cfg.name}`;
+            labelEl.onclick = e => {
+                e.stopPropagation();
+                focusGalaxyFeature(galObj, 'galaxy');
+            };
+            labelsLayer.appendChild(labelEl);
+
+            const bhLabelEl = document.createElement('div');
+            bhLabelEl.className = 'planet-label px-1.5 py-0.5 rounded bg-slate-950/90 border border-fuchsia-400/60 text-[9px] font-bold text-fuchsia-200 whitespace-nowrap';
+            bhLabelEl.innerText = `🕳️ ${cfg.bhName}`;
+            bhLabelEl.onclick = e => {
+                e.stopPropagation();
+                focusGalaxyFeature(galObj, 'blackhole');
+            };
+            labelsLayer.appendChild(bhLabelEl);
+
+            const starLabelEl = document.createElement('div');
+            starLabelEl.className = 'planet-label px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-400/60 text-[9px] font-bold text-amber-200 whitespace-nowrap';
+            starLabelEl.innerText = `⭐ ${cfg.giantStarName}`;
+            starLabelEl.onclick = e => {
+                e.stopPropagation();
+                focusGalaxyFeature(galObj, 'star');
+            };
+            labelsLayer.appendChild(starLabelEl);
+
+            const galObj = {
+                id: 'gal_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                name: cfg.name,
+                bhName: cfg.bhName,
+                bhMassText: cfg.bhMassText || '50 Milyon Günəş Kütləsi',
+                giantStarName: cfg.giantStarName,
+                giantStarDesc: cfg.giantStarDesc || 'Nəhəng Hipernəhəng Ulduz',
+                giantStarColor: cfg.giantStarColor || 0xf97316,
+                giantRadius,
+                giantDist,
+                giantAngle,
+                coreColor: cfg.coreColor || 0xfef08a,
+                armColor: cfg.armColor || 0x38bdf8,
+                diskColor: cfg.diskColor || 0xc084fc,
+                arms,
+                radius: galRadius,
+                bhRadius,
+                rotSpeed: cfg.spin || 0.2,
+                vx: cfg.vx || 0,
+                vz: cfg.vz || 0,
+                group,
+                starPoints,
+                bhMesh,
+                bhDisk,
+                giantGroup,
+                hitSphere,
+                labelEl,
+                bhLabelEl,
+                starLabelEl
+            };
+
+            hitSphere.userData.galaxy = galObj;
+            galaxies.push(galObj);
+            renderGalaxyFocusList();
+            return galObj;
+        }
+
+        function focusGalaxyFeature(galObj, kind) {
+            if (!galObj) return;
+            if (kind === 'blackhole') {
+                camTarget.copy(galObj.group.position);
+                camRadius = Math.max(14, galObj.bhRadius * 6.5);
+                updateCameraPosition();
+                setTip(`🕳️ ${galObj.bhName} (${galObj.name}) — ${galObj.bhMassText}`);
+            } else if (kind === 'star') {
+                const worldStarPos = new THREE.Vector3();
+                galObj.giantGroup.getWorldPosition(worldStarPos);
+                camTarget.copy(worldStarPos);
+                camRadius = 12;
+                updateCameraPosition();
+                setTip(`⭐ ${galObj.giantStarName} (${galObj.name}) — ${galObj.giantStarDesc}`);
+            } else {
+                camTarget.copy(galObj.group.position);
+                camRadius = Math.max(42, galObj.radius * 2.1);
+                updateCameraPosition();
+                setTip(`🌀 ${galObj.name} — Mərkəzdə ${galObj.bhName} və ən böyük ulduz: ${galObj.giantStarName}`);
+            }
+        }
+
+        function renderGalaxyFocusList() {
+            const listEl = document.getElementById('galaxy-focus-list');
+            const badgeEl = document.getElementById('galaxy-count-badge');
+            if (!listEl || !badgeEl) return;
+            badgeEl.innerText = `${galaxies.length} Qalaktika`;
+            listEl.innerHTML = '';
+
+            galaxies.forEach(g => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-1 bg-slate-900/80 px-1.5 py-1 rounded border border-slate-700/60';
+                row.innerHTML = `
+                    <button onclick="focusGalaxyFeatureById('${g.id}', 'galaxy')" class="text-[9px] font-bold text-purple-200 truncate text-left flex-1">🌀 ${g.name}</button>
+                    <button onclick="focusGalaxyFeatureById('${g.id}', 'blackhole')" class="px-1.5 py-0.5 rounded bg-fuchsia-950/90 border border-fuchsia-500/40 text-[8px] font-bold text-fuchsia-200">🕳️ Dəlik</button>
+                    <button onclick="focusGalaxyFeatureById('${g.id}', 'star')" class="px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/40 text-[8px] font-bold text-amber-200">⭐ Ulduz</button>
+                `;
+                listEl.appendChild(row);
+            });
+        }
+
+        function focusGalaxyFeatureById(id, kind) {
+            const g = galaxies.find(item => item.id === id);
+            if (g) focusGalaxyFeature(g, kind);
+        }
+
+        function spawnGalaxyPreset(preset) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 34 + Math.random() * 22;
+            const pos = new THREE.Vector3(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+            const velToCenter = pos.clone().multiplyScalar(-0.045);
+
+            if (preset === 'sombrero') {
+                createGalaxy({
+                    name: 'Sombrero Halqalı Qalaktika',
+                    bhName: 'M104 Nüvə Qara Dəliyi',
+                    bhMassText: '1 Milyard Günəş Kütləsi',
+                    giantStarName: 'M104 Qırmızı Nəhəngi',
+                    giantStarDesc: 'Parlaq Yaşlı Nəhəng Ulduz',
+                    giantStarColor: 0xfacc15,
+                    giantStarRadius: 1.55,
+                    coreColor: 0xfef9c3,
+                    armColor: 0xf59e0b,
+                    diskColor: 0xfbbf24,
+                    arms: 6,
+                    spin: 0.16,
+                    radius: 26,
+                    bhRadius: 2.4,
+                    pos,
+                    vx: velToCenter.x,
+                    vz: velToCenter.z
+                });
+            } else if (preset === 'starburst') {
+                createGalaxy({
+                    name: 'Ulduz Doğuşu Qalaktikası',
+                    bhName: 'Gənc İfrat Qara Dəlik',
+                    bhMassText: '85 Milyon Günəş Kütləsi',
+                    giantStarName: 'R136a1 Hipernəhəngi',
+                    giantStarDesc: '265 Günəş Kütləli Mavi Hipernəhəng',
+                    giantStarColor: 0x38bdf8,
+                    giantStarRadius: 1.85,
+                    coreColor: 0xf0f9ff,
+                    armColor: 0xf43f5e,
+                    diskColor: 0x67e8f9,
+                    arms: 5,
+                    spin: 0.26,
+                    radius: 25,
+                    bhRadius: 2.1,
+                    pos,
+                    vx: velToCenter.x,
+                    vz: velToCenter.z
+                });
+            } else {
+                createGalaxy({
+                    name: 'Burulğan Qalaktika (M51)',
+                    bhName: 'M51 Mərkəz Qara Dəliyi',
+                    bhMassText: '12 Milyon Günəş Kütləsi',
+                    giantStarName: 'M51 Mavi Supernəhəngi',
+                    giantStarDesc: 'Gənc Parlaq Mavi Ulduz',
+                    giantStarColor: 0x818cf8,
+                    giantStarRadius: 1.5,
+                    coreColor: 0xfef08a,
+                    armColor: 0x22d3ee,
+                    diskColor: 0xa855f7,
+                    arms: 4,
+                    spin: 0.22,
+                    radius: 27,
+                    bhRadius: 2.0,
+                    pos,
+                    vx: velToCenter.x,
+                    vz: velToCenter.z
+                });
+            }
+            setTip('🌀 Yeni qalaktika əlavə edildi! Çarpışdırmaq üçün başqa qalaktikaya yaxınlaşdır.');
+        }
+
+        function collideAllGalaxies() {
+            if (galaxies.length < 2) {
+                spawnGalaxyPreset('spiral');
+            }
+            const center = new THREE.Vector3(0, 0, 0);
+            galaxies.forEach(g => {
+                const dir = center.clone().sub(g.group.position).normalize();
+                g.vx = dir.x * 16;
+                g.vz = dir.z * 16;
+            });
+            setTip('💥 Bütün qalaktikalar mərkəzə doğru sürətləndirildi! Toqquşma başlayır...');
+        }
+
+        function checkGalaxyCollisions() {
+            for (let i = galaxies.length - 1; i >= 0; i--) {
+                for (let j = i - 1; j >= 0; j--) {
+                    const a = galaxies[i];
+                    const b = galaxies[j];
+                    if (!a || !b) continue;
+                    const dist = a.group.position.distanceTo(b.group.position);
+                    const mergeDist = (a.radius + b.radius) * 0.52;
+
+                    if (dist < mergeDist) {
+                        const keepA = a.bhRadius >= b.bhRadius;
+                        const mainG = keepA ? a : b;
+                        const subG = keepA ? b : a;
+                        const mergePos = mainG.group.position.clone().lerp(subG.group.position, 0.5);
+
+                        spawnExplosion(mergePos, 0xc084fc, 42);
+                        spawnExplosion(mergePos, 0x38bdf8, 36);
+                        spawnExplosion(mergePos, 0xfef08a, 32);
+
+                        mainG.group.position.copy(mergePos);
+                        mainG.vx = (a.vx + b.vx) * 0.2;
+                        mainG.vz = (a.vz + b.vz) * 0.2;
+
+                        mainG.bhRadius = Math.min(5.2, Math.hypot(mainG.bhRadius, subG.bhRadius) * 0.92);
+                        mainG.bhMesh.geometry.dispose();
+                        mainG.bhMesh.geometry = new THREE.SphereGeometry(mainG.bhRadius, 28, 28);
+                        mainG.bhDisk.geometry.dispose();
+                        mainG.bhDisk.geometry = new THREE.RingGeometry(mainG.bhRadius * 1.25, mainG.bhRadius * 3.0, 48);
+                        mainG.bhName = `${mainG.bhName.split(' ')[0]} + ${subG.bhName.split(' ')[0]} İfrat Qara Dəlik`;
+                        mainG.bhMassText = 'Birləşmiş İfrat Kütləli Qara Dəlik';
+                        mainG.bhLabelEl.innerText = `🕳️ ${mainG.bhName}`;
+
+                        mainG.giantRadius = Math.min(2.6, Math.max(mainG.giantRadius, subG.giantRadius) * 1.15);
+                        mainG.giantGroup.children[0].geometry.dispose();
+                        mainG.giantGroup.children[0].geometry = new THREE.SphereGeometry(mainG.giantRadius, 24, 24);
+                        mainG.giantGroup.children[1].geometry.dispose();
+                        mainG.giantGroup.children[1].geometry = new THREE.SphereGeometry(mainG.giantRadius * 1.45, 24, 24);
+                        mainG.giantStarName = `Yeni Doğulmuş Hipernəhəng (${mainG.giantStarName.split(' ')[0]})`;
+                        mainG.giantStarDesc = 'Qalaktika toqquşmasında yaranan nəhəng yeni ulduz';
+                        mainG.starLabelEl.innerText = `⭐ ${mainG.giantStarName}`;
+
+                        mainG.radius = Math.min(44, Math.max(mainG.radius, subG.radius) * 1.12);
+                        mainG.name = `Birləşmiş Qalaktika (${mainG.name.split(' ')[0]}-${subG.name.split(' ')[0]})`;
+                        mainG.labelEl.innerText = `🌀 ${mainG.name}`;
+
+                        if (draggedGalaxy === subG) draggedGalaxy = mainG;
+                        scene.remove(subG.group);
+                        subG.labelEl.remove();
+                        subG.bhLabelEl.remove();
+                        subG.starLabelEl.remove();
+                        galaxies.splice(keepA ? j : i, 1);
+
+                        renderGalaxyFocusList();
+                        setTip(`✨ QALAKTİKA TOQQUŞDU! Yeni "${mainG.name}", daha böyük Qara Dəlik və yeni ulduzlar yarandı!`);
+                        return;
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // 6B. İNSPEKTOR VƏ İDARƏETMƏ FUNKSİYALARI
+        // ==========================================
+        function selectBody(b) {
+            selectedBody = b;
+            if (!b) return;
+            const panel = document.getElementById('inspector-panel');
+            panel.classList.remove('hidden');
+
+            document.getElementById('insp-name').innerText = `${b.icon} ${b.name}`;
+            document.getElementById('insp-age').innerText = `⏳ ${b.age}`;
+            document.getElementById('insp-core').innerText = b.coreDesc;
+            document.getElementById('insp-mantle').innerText = b.mantleDesc;
+            document.getElementById('insp-crust').innerText = b.crustDesc;
+
+            const sizeSlider = document.getElementById('size-slider');
+            const speedSlider = document.getElementById('speed-slider');
+            sizeSlider.value = b.scaleMult.toFixed(1);
+            speedSlider.value = b.speedMult.toFixed(1);
+            document.getElementById('insp-size-val').innerText = `${b.scaleMult.toFixed(1)}x`;
+            document.getElementById('insp-speed-val').innerText = `${b.speedMult.toFixed(1)}x`;
+
+            miniOuterSphere.material.color.setHex(b.color || 0x2563eb);
+            miniMantleSphere.material.color.set(b.mantleColor || '#ea580c');
+            miniCoreSphere.material.color.set(b.coreColor || '#fef08a');
+
+            evaluatePlanetClimate(b);
+        }
+
+        function closeInspector() {
+            selectedBody = null;
+            document.getElementById('inspector-panel').classList.add('hidden');
+        }
+
+        document.getElementById('size-slider').addEventListener('input', e => {
+            if (!selectedBody) return;
+            const val = parseFloat(e.target.value) || 1.0;
+            selectedBody.scaleMult = val;
+            selectedBody.currentRadius = selectedBody.radius * val;
+            selectedBody.group.scale.setScalar(val);
+            document.getElementById('insp-size-val').innerText = `${val.toFixed(1)}x`;
+        });
+
+        document.getElementById('speed-slider').addEventListener('input', e => {
+            if (!selectedBody) return;
+            const val = parseFloat(e.target.value) || 0;
+            selectedBody.speedMult = val;
+            document.getElementById('insp-speed-val').innerText = `${val.toFixed(1)}x`;
+        });
+
+        function changeSelectedScale(delta) {
+            if (!selectedBody) return;
+            const next = Math.max(0.4, Math.min(3.5, selectedBody.scaleMult + delta));
+            selectedBody.scaleMult = next;
+            selectedBody.currentRadius = selectedBody.radius * next;
+            selectedBody.group.scale.setScalar(next);
+            document.getElementById('size-slider').value = next.toFixed(1);
+            document.getElementById('insp-size-val').innerText = `${next.toFixed(1)}x`;
+        }
+
+        function moveSelectedToZone(zone) {
+            if (!selectedBody) return;
+            selectedBody.isThrown = false;
+            selectedBody.dwarfHost = null;
+            if (zone === 'hot') {
+                selectedBody.orbitRadius = Math.max(sunRadius + 4.5, habInner * 0.45);
+            } else if (zone === 'habitable') {
+                selectedBody.orbitRadius = (habInner + habOuter) * 0.5;
+            } else {
+                selectedBody.orbitRadius = habOuter + 18 + Math.random() * 16;
+            }
+            selectedBody.group.position.set(
+                sunGroup.position.x + Math.cos(selectedBody.angle) * selectedBody.orbitRadius,
+                0,
+                sunGroup.position.z + Math.sin(selectedBody.angle) * selectedBody.orbitRadius
+            );
+            updateOrbitRing(selectedBody);
+            evaluatePlanetClimate(selectedBody);
+        }
+
+        function toggle3DCutaway() {
+            if (!selectedBody) return;
+            selectedBody.cutawayOpen = !selectedBody.cutawayOpen;
+            selectedBody.mesh.visible = !selectedBody.cutawayOpen;
+            selectedBody.coreGroup.visible = selectedBody.cutawayOpen;
+        }
+
+        function createBody(data) {
+            const group = new THREE.Group();
+            const angle = Math.random() * Math.PI * 2;
+            const orbitRadius = data.dist || 25;
+            const radius = data.radius || 1.4;
+
+            group.position.set(
+                sunGroup.position.x + Math.cos(angle) * orbitRadius,
+                0,
+                sunGroup.position.z + Math.sin(angle) * orbitRadius
+            );
+
+            const tex = getPlanetTexture(data.texType || 'earth');
+            const isEmissiveStarLike = data.texType === 'neutron' || data.texType === 'magnetar' || data.texType === 'magma';
+            const mat = isEmissiveStarLike
+                ? new THREE.MeshBasicMaterial({ map: tex, color: data.color || 0xffffff })
+                : new THREE.MeshStandardMaterial({
+                    map: tex,
+                    color: 0xffffff,
+                    roughness: data.texType === 'diamond_crystal' ? 0.15 : 0.78,
+                    metalness: data.texType === 'diamond_crystal' ? 0.65 : 0.12
+                });
+
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 32), mat);
+            group.add(mesh);
+
+            const hitMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(Math.max(radius * 1.45, 1.6), 12, 12),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            group.add(hitMesh);
+
+            const coreGroup = new THREE.Group();
+            coreGroup.visible = false;
+            const coreInner = new THREE.Mesh(
+                new THREE.SphereGeometry(radius * 0.42, 20, 20),
+                new THREE.MeshBasicMaterial({ color: data.coreColor || 0xfef08a })
+            );
+            const mantleShell = new THREE.Mesh(
+                new THREE.SphereGeometry(radius * 0.76, 20, 20, 0, Math.PI * 1.4),
+                new THREE.MeshBasicMaterial({ color: data.mantleColor || 0xea580c, side: THREE.DoubleSide })
+            );
+            coreGroup.add(coreInner, mantleShell);
+            group.add(coreGroup);
+
+            let ringMesh = null;
+            if (data.hasRing) {
+                const ringGeo = new THREE.RingGeometry(radius * 1.35, radius * 2.25, 48);
+                const ringMat = new THREE.MeshBasicMaterial({
+                    color: data.icy ? 0xbae6fd : 0xfde68a,
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: 0.68
+                });
+                ringMesh = new THREE.Mesh(ringGeo, ringMat);
+                ringMesh.rotation.x = Math.PI / 2.3;
+                group.add(ringMesh);
+            }
+
+            let siriusAura = null;
+            if (data.siriusMech) {
+                const auraColor = data.siriusMech === 'crystal_prism' ? 0x67e8f9
+                    : data.siriusMech === 'ion_shield' ? 0xe879f9
+                    : data.siriusMech === 'tidal_glow' ? 0x2dd4bf
+                    : data.siriusMech === 'silver_aurora' ? 0xf8fafc
+                    : 0xa5b4fc;
+                siriusAura = new THREE.Mesh(
+                    new THREE.TorusGeometry(radius * 1.28, 0.06, 10, 40),
+                    new THREE.MeshBasicMaterial({ color: auraColor, transparent: true, opacity: 0.65 })
+                );
+                siriusAura.rotation.x = Math.PI / 2.5;
+                group.add(siriusAura);
+            }
+
+            let pulsarBeam = null;
+            if (data.texType === 'neutron' || data.texType === 'magnetar') {
+                const beamColor = data.texType === 'magnetar' ? 0xe879f9 : 0x38bdf8;
+                pulsarBeam = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.14, 0.55, radius * 7.5, 16, 1, true),
+                    new THREE.MeshBasicMaterial({ color: beamColor, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+                );
+                pulsarBeam.rotation.z = Math.PI / 3;
+                group.add(pulsarBeam);
+            }
+
+            const moonObjs = [];
+            (data.moons || []).forEach((m, idx) => {
+                const mMesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(m.r || 0.25, 16, 16),
+                    new THREE.MeshStandardMaterial({ color: m.c || 0xd1d5db, roughness: 0.85 })
+                );
+                const mAngle = idx * 1.8 + Math.random();
+                mMesh.position.set(Math.cos(mAngle) * (m.d || 2.5), 0, Math.sin(mAngle) * (m.d || 2.5));
+                group.add(mMesh);
+                moonObjs.push({ name: m.name || 'Peyk', mesh: mMesh, dist: m.d || 2.5, speed: m.s || 2.6, angle: mAngle });
+            });
+
+            scene.add(group);
+
+            const orbitGeo = new THREE.RingGeometry(Math.max(0.8, orbitRadius - 0.1), orbitRadius + 0.1, 96);
+            const orbitMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.16 });
+            const orbitLine = new THREE.Mesh(orbitGeo, orbitMat);
+            orbitLine.rotation.x = -Math.PI / 2;
+            orbitLine.position.set(sunGroup.position.x, 0, sunGroup.position.z);
+            scene.add(orbitLine);
+
+            const labelEl = document.createElement('div');
+            labelEl.className = 'planet-label px-1.5 py-0.5 rounded bg-slate-950/85 border border-sky-400/40 text-[9px] font-bold text-slate-100 whitespace-nowrap';
+            labelEl.innerText = `${data.icon || '🪐'} ${data.name}`;
+            labelsLayer.appendChild(labelEl);
+
+            const bodyObj = {
+                id: data.id || ('body_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+                name: data.name || 'Göy Cismi',
+                icon: data.icon || '🪐',
+                age: data.age || '4.5 Milyard İl',
+                texType: data.texType || 'earth',
+                stage: data.stage || 'normal',
+                color: data.color || 0x38bdf8,
+                coreColor: data.coreColor || '#fef08a',
+                mantleColor: data.mantleColor || '#ea580c',
+                crustColor: data.crustColor || '#38bdf8',
+                coreDesc: data.coreDesc || 'Dəmir-Nikel Nüvə',
+                mantleDesc: data.mantleDesc || 'Silikat Mantiya',
+                crustDesc: data.crustDesc || 'Qayalı və Maye Səth',
+                siriusMech: data.siriusMech || null,
+                icy: !!data.icy,
+                jupiterCount: data.jupiterCount || 0,
+                radius,
+                currentRadius: radius,
+                scaleMult: 1.0,
+                speed: data.speed || 0.8,
+                speedMult: 1.0,
+                orbitRadius,
+                angle,
+                isThrown: false,
+                vx: 0,
+                vz: 0,
+                dwarfHost: null,
+                dwarfOrbitDist: 8,
+                dwarfOrbitAngle: 0,
+                teleportCooldown: 0,
+                cutawayOpen: false,
+                group,
+                mesh,
+                hitMesh,
+                coreGroup,
+                ringMesh,
+                siriusAura,
+                pulsarBeam,
+                moonObjs,
+                orbitLine,
+                labelEl
+            };
+
+            mesh.userData.body = bodyObj;
+            hitMesh.userData.body = bodyObj;
+
+            labelEl.addEventListener('mousedown', e => {
+                e.stopPropagation();
+                startDraggingBody(bodyObj, e.clientX, e.clientY);
+            });
+            labelEl.addEventListener('touchstart', e => {
+                if (e.touches.length > 0) {
+                    e.stopPropagation();
+                    startDraggingBody(bodyObj, e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+
+            bodies.push(bodyObj);
+            return bodyObj;
+        }
+
+        function removeBody(b) {
+            const idx = bodies.indexOf(b);
+            if (idx > -1) bodies.splice(idx, 1);
+            scene.remove(b.group);
+            scene.remove(b.orbitLine);
+            if (b.labelEl) b.labelEl.remove();
+            if (selectedBody === b) closeInspector();
+            buildQuickBar();
+        }
+
+        function evaluatePlanetClimate(b) {
+            if (!b || b.stage === 'red_dwarf' || b.stage === 'brown_dwarf' || b.stage === 'neutron_star' || b.stage === 'magnetar') return;
+            const dist = b.group.position.distanceTo(sunGroup.position);
+            let statusText = '🌿 Yaşana Bilən İqlim';
+            let statusClass = 'text-[9px] font-semibold text-emerald-400';
+
+            if (!sunAlive) {
+                statusText = '❄️ Günəşsiz Soyuq Kosmos';
+                statusClass = 'text-[9px] font-semibold text-cyan-300';
+            } else if (dist < habInner * 0.72) {
+                statusText = '🔥 Həddindən İsti (Qaynar)';
+                statusClass = 'text-[9px] font-semibold text-red-400';
+                if (b.icy && b.texType !== 'magma') {
+                    b.icy = false;
+                    b.texType = 'magma';
+                    b.stage = 'magma';
+                    b.mesh.material.map = getPlanetTexture('magma');
+                    b.mesh.material.needsUpdate = true;
+                }
+            } else if (dist >= habInner * 0.72 && dist <= habOuter * 1.18) {
+                statusText = '🌿 Yaşana Bilən Bölgədə';
+                statusClass = 'text-[9px] font-semibold text-emerald-400';
+            } else {
+                statusText = '❄️ Soyuq Xarici Orbit';
+                statusClass = 'text-[9px] font-semibold text-sky-300';
+            }
+
+            if (selectedBody === b) {
+                const el = document.getElementById('insp-status');
+                if (el) {
+                    el.innerText = statusText;
+                    el.className = statusClass;
+                }
+            }
+        }
+
+        function checkPlanetCollisions() {
+            for (let i = bodies.length - 1; i >= 0; i--) {
+                for (let j = i - 1; j >= 0; j--) {
+                    const a = bodies[i];
+                    const b = bodies[j];
+                    if (!a || !b) continue;
+                    const dist = a.group.position.distanceTo(b.group.position);
+                    const hitDist = (a.currentRadius + b.currentRadius) * 0.85;
+
+                    if (dist < hitDist) {
+                        const keepA = a.currentRadius >= b.currentRadius;
+                        const mainBody = keepA ? a : b;
+                        const subBody = keepA ? b : a;
+                        const impactPos = mainBody.group.position.clone().lerp(subBody.group.position, 0.5);
+
+                        spawnExplosion(impactPos, 0xf97316, 26);
+
+                        const totalJup = (mainBody.jupiterCount || 0) + (subBody.jupiterCount || 0);
+                        if (totalJup >= 3 && mainBody.stage !== 'red_dwarf') {
+                            mainBody.stage = 'red_dwarf';
+                            mainBody.jupiterCount = totalJup;
+                            mainBody.name = 'Qırmızı Cüce (Red Dwarf)';
+                            mainBody.icon = '🔴';
+                            mainBody.color = 0xef4444;
+                            mainBody.age = '0.01 Milyard İl (Yeni Doğulmuş Ulduz)';
+                            mainBody.crustDesc = 'Hidrogen-Helium Plazma Səthi';
+                            mainBody.mantleDesc = 'Termonüvə Yanma Zonası';
+                            mainBody.coreDesc = 'Sıx Plazma Nüvəsi';
+                            mainBody.scaleMult = Math.min(3.5, Math.max(mainBody.scaleMult, 1.35));
+                            mainBody.currentRadius = mainBody.radius * mainBody.scaleMult;
+                            mainBody.group.scale.setScalar(mainBody.scaleMult);
+                            mainBody.mesh.material = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+                            if (!mainBody.redDwarfGlow) {
+                                const rdGlow = new THREE.Mesh(
+                                    new THREE.SphereGeometry(mainBody.radius * 1.32, 32, 32),
+                                    new THREE.MeshBasicMaterial({ color: 0xb91c1c, transparent: true, opacity: 0.32, side: THREE.BackSide })
+                                );
+                                const rdLight = new THREE.PointLight(0xfca5a5, 2.2, 220);
+                                mainBody.group.add(rdGlow, rdLight);
+                                mainBody.redDwarfGlow = rdGlow;
+                            }
+                            setTip(`🔴 3 Yupiter birləşdi və QIRMIZI CÜCE ULDUZ yarandı! Yaxın planetləri öz orbitinə çəkir!`);
+                        } else if (totalJup === 2 && mainBody.stage !== 'brown_dwarf' && mainBody.stage !== 'red_dwarf') {
+                            mainBody.stage = 'brown_dwarf';
+                            mainBody.jupiterCount = totalJup;
+                            mainBody.name = 'Qəhvəyi Cüce (Brown Dwarf)';
+                            mainBody.icon = '🤎';
+                            mainBody.age = '0.05 Milyard İl (Ulduzaltı Cisim)';
+                            mainBody.crustDesc = 'İsti Dəmir-Silikat Bulud Zolaqları';
+                            mainBody.mantleDesc = 'Deyterium Yanma Qatı';
+                            mainBody.coreDesc = 'Sıx Metalik Hidrogen Nüvə';
+                            mainBody.scaleMult = Math.min(3.5, Math.max(mainBody.scaleMult, 1.38));
+                            mainBody.currentRadius = mainBody.radius * mainBody.scaleMult;
+                            mainBody.group.scale.setScalar(mainBody.scaleMult);
+                            mainBody.mesh.material = new THREE.MeshBasicMaterial({ map: getPlanetTexture('brown_dwarf'), color: 0xfed7aa });
+                            mainBody.isThrown = false;
+                            mainBody.vx = 0;
+                            mainBody.vz = 0;
+                            const relX = mainBody.group.position.x - sunGroup.position.x;
+                            const relZ = mainBody.group.position.z - sunGroup.position.z;
+                            mainBody.orbitRadius = Math.max(sunRadius + 6, Math.hypot(relX, relZ));
+                            mainBody.angle = Math.atan2(relZ, relX);
+                            updateOrbitRing(mainBody);
+                            setTip(`🤎 2 Yupiter çarpışdı və QƏHVƏYİ CÜCE yarandı! Günəş ətrafında normal orbitində dönür.`);
+                        } else {
+                            mainBody.jupiterCount = totalJup;
+                            const growth = Math.min(3.5, mainBody.scaleMult + subBody.scaleMult * 0.22);
+                            mainBody.scaleMult = growth;
+                            mainBody.currentRadius = mainBody.radius * growth;
+                            mainBody.group.scale.setScalar(growth);
+
+                            if ((a.isAsteroid || b.isAsteroid) && mainBody.stage !== 'methane_planet') {
+                                mainBody.stage = 'magma';
+                                mainBody.texType = 'magma';
+                                mainBody.name = 'Maqma Planet';
+                                mainBody.icon = '🌋';
+                                mainBody.crustDesc = 'Ərimiş Lava Axınları və Qabıq';
+                                mainBody.mesh.material.map = getPlanetTexture('magma');
+                                mainBody.mesh.material.needsUpdate = true;
+                                setTip(`🌋 Asteroid toqquşması! ${mainBody.name} qızdı və MAQMA PLANET oldu!`);
+                            } else {
+                                setTip(`💥 ${mainBody.name} və ${subBody.name} çarpışdı və birləşdi!`);
+                            }
+                        }
+
+                        removeBody(subBody);
+                        if (selectedBody === mainBody) selectBody(mainBody);
+                        buildQuickBar();
+                        return;
+                    }
+                }
+            }
+        }
+
+        function spawnCustomPlanet(presetId) {
+            const tpl = SOLAR_DATA.find(item => item.id === presetId) || SOLAR_DATA[2];
+            const copy = JSON.parse(JSON.stringify(tpl));
+            copy.id = tpl.id + '_' + Date.now();
+            copy.dist = 18 + Math.random() * 68;
+            const created = createBody(copy);
+            buildQuickBar();
+            selectBody(created);
+            document.getElementById('spawn-planet-menu').classList.add('hidden');
+            setTip(`🪐 ${created.name} kosmosa əlavə edildi!`);
+        }
+
+        let selectedCustomSurface = 'magma';
+        function selectCustomSurface(surfType) {
+            selectedCustomSurface = surfType;
+            document.querySelectorAll('.surf-btn').forEach(btn => {
+                btn.className = btn.className.replace(/border-orange-400|border-emerald-400|border-sky-400/g, 'border-slate-600');
+            });
+            const active = document.getElementById(`surf-btn-${surfType}`);
+            if (active) {
+                active.className = active.className.replace('border-slate-600', 'border-emerald-400');
+            }
+        }
+
+        function createCustomUserPlanet() {
+            try {
+                const nameInput = document.getElementById('custom-planet-name');
+                const radInput = document.getElementById('custom-planet-radius');
+                const ringInput = document.getElementById('custom-planet-ring');
+                const pName = (nameInput.value || '').trim() || 'Yeni Dünya';
+                const pScale = parseFloat(radInput.value) || 1.5;
+                const pRing = !!(ringInput && ringInput.checked);
+
+                const surfMap = {
+                    magma: { icon: '🌋', color: 0xea580c, crust: 'Maqma və Bazalt Səth', mantle: 'Qaynar Mantiya', core: 'Dəmir Nüvə' },
+                    methane_ocean: { icon: '🌊', color: 0x0ea5e9, crust: 'Metan Okeanı və Adalar', mantle: 'Soyuyan Silikat', core: 'Qaya-Dəmir Nüvə' },
+                    earth: { icon: '💧', color: 0x2563eb, crust: 'Okean və Yaşıl Quru', mantle: 'Silikat Mantiya', core: 'Dəmir-Nikel Nüvə' },
+                    arid: { icon: '🏜️', color: 0xb45309, crust: 'Quraq Qaya və Kanyon', mantle: 'Bazalt Mantiya', core: 'Dəmir Nüvə' },
+                    soil: { icon: '🌱', color: 0x16a34a, crust: 'Münbit Torpaq və Bitki Örtüyü', mantle: 'Silikat Mantiya', core: 'Dəmir-Nikel Nüvə' },
+                    sand: { icon: '🟨', color: 0xeab308, crust: 'Qızılı Səhra Qumları', mantle: 'Silikat Mantiya', core: 'Dəmir Nüvə' }
+                };
+                const meta = surfMap[selectedCustomSurface] || surfMap.earth;
+
+                const created = createBody({
+                    id: 'custom_' + Date.now(),
+                    name: pName,
+                    icon: meta.icon,
+                    dist: 24 + Math.random() * 58,
+                    radius: 1.35,
+                    speed: 0.75,
+                    age: '0.10 Milyard İl (Yeni Yaradılmış)',
+                    texType: selectedCustomSurface,
+                    color: meta.color,
+                    coreColor: '#fef08a',
+                    mantleColor: '#ea580c',
+                    crustColor: meta.crust,
+                    coreDesc: meta.core,
+                    mantleDesc: meta.mantle,
+                    crustDesc: meta.crust,
+                    hasRing: pRing,
+                    icy: selectedCustomSurface === 'methane_ocean',
+                    moons: []
+                });
+
+                created.scaleMult = pScale;
+                created.currentRadius = created.radius * pScale;
+                created.group.scale.setScalar(pScale);
+
+                nameInput.value = '';
+                buildQuickBar();
+                selectBody(created);
+                document.getElementById('spawn-planet-menu').classList.add('hidden');
+                setTip(`✨ Özəl "${pName}" gezegeni kosmosa yerləşdirildi!`);
+            } catch (err) {
+                console.error('Özəl gezegen yaradılarkən xəta:', err);
+                setTip('⚠️ Gezegen yaradılarkən kiçik xəta baş verdi.');
+            }
+        }
+
+        function addMoonToSelected() {
+            if (!selectedBody) return;
+            const mDist = selectedBody.radius + 1.4 + selectedBody.moonObjs.length * 0.75;
+            const mMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.26, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 })
+            );
+            const mAngle = Math.random() * Math.PI * 2;
+            mMesh.position.set(Math.cos(mAngle) * mDist, 0, Math.sin(mAngle) * mDist);
+            selectedBody.group.add(mMesh);
+            selectedBody.moonObjs.push({
+                name: `Peyk-${selectedBody.moonObjs.length + 1}`,
+                mesh: mMesh,
+                dist: mDist,
+                speed: 2.8,
+                angle: mAngle
+            });
+            setTip(`🌙 ${selectedBody.name} planetinə yeni peyk əlavə edildi!`);
+        }
+
+        function spawnMethaneCloud() {
+            const magmaTarget = bodies.find(b => b.stage === 'magma');
+            const startPos = magmaTarget
+                ? magmaTarget.group.position.clone().add(new THREE.Vector3(6, 7, 6))
+                : new THREE.Vector3(sunGroup.position.x + 25, 8, sunGroup.position.z + 18);
+
+            const group = new THREE.Group();
+            group.position.copy(startPos);
+            const puffMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.72 });
+            for (let i = 0; i < 6; i++) {
+                const puff = new THREE.Mesh(new THREE.SphereGeometry(1.4 + Math.random() * 0.8, 16, 16), puffMat);
+                puff.position.set((Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 2.5);
+                group.add(puff);
+            }
+            scene.add(group);
+            methaneClouds.push({ group, life: 14 });
+            setTip('☁️ Metan Buludu buraxıldı! Maqma planetə yaxınlaşdıqda onu soyudub Metan Okeanlı Planetə çevirəcək!');
+        }
+
+        function spawnAsteroid() {
+            const ast = createBody({
+                id: 'ast_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                name: 'Asteroid',
+                icon: '☄️',
+                dist: 22 + Math.random() * 52,
+                radius: 0.65,
+                speed: 1.15,
+                age: '4.55 Milyard İl',
+                texType: 'mercury',
+                color: 0x9ca3af,
+                coreColor: '#94a3b8',
+                mantleColor: '#64748b',
+                crustColor: '#9ca3af',
+                coreDesc: 'Dəmir-Silikat Qaya',
+                mantleDesc: 'Bərk Daş',
+                crustDesc: 'Kraterli Asteroid Səthi',
+                hasRing: false,
+                icy: false,
+                moons: []
+            });
+            ast.isAsteroid = true;
+            buildQuickBar();
+            setTip('☄️ Yeni Asteroid kosmosa buraxıldı! Tərpədib planetlərlə çarpışdıra bilərsən.');
+        }
+
+        function spawnBlackHole() {
+            const bhGroup = new THREE.Group();
+            const pos = new THREE.Vector3(
+                sunGroup.position.x + (Math.random() - 0.5) * 65,
+                0,
+                sunGroup.position.z + (Math.random() - 0.5) * 65
+            );
+            bhGroup.position.copy(pos);
+
+            const bhRadius = 2.6;
+            const hole = new THREE.Mesh(
+                new THREE.SphereGeometry(bhRadius, 28, 28),
+                new THREE.MeshBasicMaterial({ color: 0x000000 })
+            );
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(bhRadius * 1.25, bhRadius * 2.8, 48),
+                new THREE.MeshBasicMaterial({ color: 0xc084fc, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+            );
+            ring.rotation.x = -Math.PI / 2.3;
+            bhGroup.add(hole, ring);
+            scene.add(bhGroup);
+
+            blackHoles.push({ group: bhGroup, disk: ring, radius: bhRadius, mass: 1650 });
+            setTip('🕳️ Qara Dəlik yarandı! Yaxınlıqdakı göy cisimlərini öz cazibəsinə çəkəcək.');
+        }
+
+        function spawnWormholePair() {
+            const posA = new THREE.Vector3(sunGroup.position.x - 36, 0, sunGroup.position.z - 18);
+            const posB = new THREE.Vector3(sunGroup.position.x + 38, 0, sunGroup.position.z + 22);
+
+            function makePortal(pos, mainColor, swirlColor) {
+                const group = new THREE.Group();
+                group.position.copy(pos);
+                const radius = 3.2;
+
+                const outerRing = new THREE.Mesh(
+                    new THREE.TorusGeometry(radius, 0.22, 16, 48),
+                    new THREE.MeshBasicMaterial({ color: mainColor })
+                );
+                outerRing.rotation.x = Math.PI / 2;
+
+                const innerSwirl = new THREE.Mesh(
+                    new THREE.RingGeometry(0.4, radius * 0.92, 36),
+                    new THREE.MeshBasicMaterial({ color: swirlColor, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+                );
+                innerSwirl.rotation.x = -Math.PI / 2;
+                group.add(outerRing, innerSwirl);
+                scene.add(group);
+                return { group, outerRing, innerSwirl, radius };
+            }
+
+            const a = makePortal(posA, 0x38bdf8, 0x0284c7);
+            const b = makePortal(posB, 0xfb923c, 0xea580c);
+
+            const pts = [posA.clone(), posA.clone().lerp(posB, 0.5).add(new THREE.Vector3(0, 6, 0)), posB.clone()];
+            const curve = new THREE.CatmullRomCurve3(pts);
+            const beamGeo = new THREE.TubeGeometry(curve, 36, 0.08, 8, false);
+            const beamMat = new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.45 });
+            const beam = new THREE.Mesh(beamGeo, beamMat);
+            scene.add(beam);
+
+            wormholes.push({ a, b, beam });
+            setTip('🌀 Qoşa Soxulcan Dəliyi yarandı! Planet və ya asteroidlər portala girib digər tərəfdən çıxacaq!');
+        }
+
+        function triggerSupernova() {
+            if (!sunAlive) return;
+            sunAlive = false;
+            sunGroup.visible = false;
+            sunLight.intensity = 0.4;
+
+            spawnExplosion(sunGroup.position, 0xfef08a, 45);
+            spawnExplosion(sunGroup.position, 0xef4444, 45);
+            spawnExplosion(sunGroup.position, 0x38bdf8, 35);
+
+            const waveGeo = new THREE.RingGeometry(sunRadius, sunRadius + 1.4, 64);
+            const waveMat = new THREE.MeshBasicMaterial({
+                color: 0xfdba74,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.9
+            });
+            supernovaWave = new THREE.Mesh(waveGeo, waveMat);
+            supernovaWave.rotation.x = -Math.PI / 2;
+            supernovaWave.position.copy(sunGroup.position);
+            scene.add(supernovaWave);
+
+            const remnant = new THREE.Mesh(
+                new THREE.SphereGeometry(1.15, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0x93c5fd })
+            );
+            remnant.name = 'remnant';
+            remnant.position.copy(sunGroup.position);
+            scene.add(remnant);
+
+            setTip('💥 SUPERNOVA PARTLAYIŞI! Günəş partladı və mərkəzdə sıx ulduz qalığı yarandı!');
+        }
+
+        function clearSandboxEffects() {
+            blackHoles.forEach(bh => scene.remove(bh.group));
+            blackHoles = [];
+
+            methaneClouds.forEach(mc => scene.remove(mc.group));
+            methaneClouds = [];
+
+            wormholes.forEach(wh => {
+                scene.remove(wh.a.group);
+                scene.remove(wh.b.group);
+                if (wh.beam) scene.remove(wh.beam);
+            });
+            wormholes = [];
+
+            particles.forEach(pt => scene.remove(pt.mesh));
+            particles = [];
+
+            const rem = scene.getObjectByName('remnant');
+            if (rem) scene.remove(rem);
+
+            sunAlive = true;
+            sunGroup.visible = true;
+            sunLight.intensity = 3.2;
+            updateSunKelvin(sunKelvin);
+        }
+
+        function buildSpawnMenu() {
+            const grid = document.getElementById('spawn-planet-grid');
+            grid.innerHTML = '';
+            SOLAR_DATA.forEach(p => {
+                const btn = document.createElement('button');
+                btn.className = 'p-1.5 rounded-lg bg-slate-800/90 hover:bg-sky-900/70 border border-slate-600/70 text-[10px] font-bold text-slate-100 flex items-center justify-center gap-1';
+                btn.innerHTML = `<span>${p.icon}</span><span>${p.name}</span>`;
+                btn.onclick = () => spawnCustomPlanet(p.id);
+                grid.appendChild(btn);
+            });
+        }
+
+        function buildQuickBar() {
+            const bar = document.getElementById('planet-quick-bar');
+            bar.innerHTML = '';
+            bodies.forEach(b => {
+                const btn = document.createElement('button');
+                btn.className = 'px-2.5 py-1.5 rounded-xl bg-slate-800/85 hover:bg-sky-900/60 border border-slate-600/70 text-[11px] font-bold text-slate-200 flex items-center gap-1 transition';
+                btn.innerHTML = `<span>${b.icon}</span><span>${b.name}</span>`;
+                btn.onclick = () => {
+                    selectBody(b);
+                    camTarget.copy(b.group.position);
+                    updateCameraPosition();
+                };
+                bar.appendChild(btn);
+            });
+        }
+
+        // ==========================================
+        // 7. SÜRÜŞDÜRMƏ, ÇARPIŞDIRMA VƏ KAMERA İDARƏSİ
+        // ==========================================
+        let camTheta = 0.55;
+        let camPhi = 0.85;
+        let camRadius = 115;
+        const camTarget = new THREE.Vector3(0, 0, 0);
+
+        function updateCameraPosition() {
+            camPhi = Math.max(0.18, Math.min(Math.PI / 2.1, camPhi));
+            camRadius = Math.max(18, Math.min(280, camRadius));
+            camera.position.x = camTarget.x + camRadius * Math.sin(camPhi) * Math.sin(camTheta);
+            camera.position.y = camTarget.y + camRadius * Math.cos(camPhi);
+            camera.position.z = camTarget.z + camRadius * Math.sin(camPhi) * Math.cos(camTheta);
+            camera.lookAt(camTarget);
+        }
+        updateCameraPosition();
+
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        const spacePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+        let draggedPlanet = null;
+        let isDraggingSun = false;
+        let lastDragWorldPos = new THREE.Vector3();
+        let dragVelocity = new THREE.Vector3();
+        let isOrbitingCam = false;
+        let prevPointerX = 0, prevPointerY = 0;
+        let pointerMoved = false;
+        let initialPinch = null;
+
+        function getPointerWorld(clientX, clientY) {
+            pointer.x = (clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const pt = new THREE.Vector3();
+            raycaster.ray.intersectPlane(spacePlane, pt);
+            return pt;
+        }
+
+        function startDraggingBody(bodyObj, clientX, clientY) {
+            prevPointerX = clientX;
+            prevPointerY = clientY;
+            pointerMoved = false;
+            selectBody(bodyObj);
+            if (dragMode) {
+                draggedPlanet = bodyObj;
+                draggedPlanet.isThrown = false;
+                lastDragWorldPos.copy(bodyObj.group.position);
+                dragVelocity.set(0, 0, 0);
+            }
+        }
+
+        function onPointerDown(clientX, clientY) {
+            prevPointerX = clientX;
+            prevPointerY = clientY;
+            pointerMoved = false;
+
+            pointer.x = (clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+
+            if (dragMode && sunAlive) {
+                const sunHits = raycaster.intersectObjects([sunMesh, sunGlow]);
+                if (sunHits.length > 0) {
+                    isDraggingSun = true;
+                    setTip('☀️ Günəşi sürüşdürürsən! İşıq və yaşana bilən bölgə də onunla hərəkət edir.');
+                    return;
+                }
+            }
+
+            if (currentSystemType === 'galaxy_sandbox' && galaxies.length > 0) {
+                const galTargets = galaxies.map(g => g.hitSphere);
+                const galHits = raycaster.intersectObjects(galTargets);
+                if (galHits.length > 0) {
+                    const hitGal = galHits[0].object.userData.galaxy;
+                    if (dragMode) {
+                        draggedGalaxy = hitGal;
+                        draggedGalaxy.vx = 0;
+                        draggedGalaxy.vz = 0;
+                        setTip(`🌀 ${hitGal.name} tutuldu! Başqa qalaktikanın üzərinə sürüşdürüb çarpışdır!`);
+                        return;
+                    } else {
+                        focusGalaxyFeature(hitGal, 'galaxy');
+                        return;
+                    }
+                }
+            }
+
+            const hitTargets = [];
+            bodies.forEach(b => {
+                hitTargets.push(b.mesh, b.hitMesh);
+            });
+            const hits = raycaster.intersectObjects(hitTargets);
+
+            if (hits.length > 0) {
+                const hitBody = hits[0].object.userData.body;
+                startDraggingBody(hitBody, clientX, clientY);
+                if (dragMode) return;
+            }
+            isOrbitingCam = true;
+        }
+
+        function onPointerMove(clientX, clientY) {
+            const dx = clientX - prevPointerX;
+            const dy = clientY - prevPointerY;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) pointerMoved = true;
+
+            if (draggedGalaxy) {
+                const worldPt = getPointerWorld(clientX, clientY);
+                if (worldPt) {
+                    draggedGalaxy.group.position.set(worldPt.x, 0, worldPt.z);
+                }
+            } else if (isDraggingSun) {
+                const worldPt = getPointerWorld(clientX, clientY);
+                if (worldPt) {
+                    sunGroup.position.set(worldPt.x, 0, worldPt.z);
+                    sunLight.position.copy(sunGroup.position);
+                    if (habZoneMesh) {
+                        habZoneMesh.position.set(worldPt.x, -0.05, worldPt.z);
+                    }
+                    bodies.forEach(b => {
+                        if (!b.isThrown && !b.dwarfHost) {
+                            b.orbitLine.position.set(worldPt.x, 0, worldPt.z);
+                        }
+                        evaluatePlanetClimate(b);
+                    });
+                }
+            } else if (draggedPlanet) {
+                const worldPt = getPointerWorld(clientX, clientY);
+                if (worldPt) {
+                    dragVelocity.subVectors(worldPt, lastDragWorldPos).multiplyScalar(18);
+                    draggedPlanet.group.position.set(worldPt.x, 0, worldPt.z);
+                    lastDragWorldPos.copy(worldPt);
+                    evaluatePlanetClimate(draggedPlanet);
+                }
+            } else if (isOrbitingCam) {
+                camTheta -= dx * 0.0065;
+                camPhi -= dy * 0.0065;
+                updateCameraPosition();
+            }
+
+            prevPointerX = clientX;
+            prevPointerY = clientY;
+        }
+
+        function onPointerUp() {
+            if (draggedGalaxy) {
+                draggedGalaxy = null;
+            }
+            if (isDraggingSun) {
+                isDraggingSun = false;
+                setTip('☀️ Günəşin yeni mövqeyi təyin edildi!');
+            }
+            if (draggedPlanet) {
+                if (pointerMoved && dragVelocity.length() > 3.5) {
+                    draggedPlanet.isThrown = true;
+                    draggedPlanet.vx = dragVelocity.x;
+                    draggedPlanet.vz = dragVelocity.z;
+                    setTip(`🚀 ${draggedPlanet.name} kosmosa atıldı! Başqa planetlə çarpışa bilər!`);
+                } else {
+                    draggedPlanet.isThrown = false;
+                    const relX = draggedPlanet.group.position.x - sunGroup.position.x;
+                    const relZ = draggedPlanet.group.position.z - sunGroup.position.z;
+                    draggedPlanet.orbitRadius = Math.hypot(relX, relZ);
+                    draggedPlanet.angle = Math.atan2(relZ, relX);
+                    updateOrbitRing(draggedPlanet);
+                }
+                draggedPlanet = null;
+            }
+            isOrbitingCam = false;
+        }
+
+        renderer.domElement.addEventListener('mousedown', e => onPointerDown(e.clientX, e.clientY));
+        window.addEventListener('mousemove', e => onPointerMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', () => onPointerUp());
+        renderer.domElement.addEventListener('wheel', e => {
+            e.preventDefault();
+            camRadius += e.deltaY * 0.06;
+            updateCameraPosition();
+        }, { passive: false });
+
+        renderer.domElement.addEventListener('touchstart', e => {
+            if (e.touches.length === 1) {
+                onPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+            } else if (e.touches.length === 2) {
+                draggedPlanet = null;
+                isOrbitingCam = false;
+                initialPinch = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+            }
+        }, { passive: false });
+
+        renderer.domElement.addEventListener('touchmove', e => {
+            e.preventDefault();
+            if (e.touches.length === 1) {
+                onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+            } else if (e.touches.length === 2 && initialPinch) {
+                const dist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                camRadius += (initialPinch - dist) * 0.22;
+                updateCameraPosition();
+                initialPinch = dist;
+            }
+        }, { passive: false });
+
+        renderer.domElement.addEventListener('touchend', () => {
+            onPointerUp();
+            initialPinch = null;
+        });
+
+        // ==========================================
+        // 8. FİZİKA VƏ ANİMASİYA DÖVRÜ
+        // ==========================================
+        function updateSimulation(dt) {
+            if (isPaused) return;
+
+            if (sunAlive) sunMesh.rotation.y += 0.25 * dt;
+            miniPlanetGroup.rotation.y += 0.85 * dt;
+
+            if (currentSystemType === 'trinary' && sunAlive && companionStars.length >= 2) {
+                const s2 = companionStars[0];
+                const s3 = companionStars[1];
+                s2.angle += s2.speed * dt;
+                s3.angle += s3.speed * dt;
+
+                sunGroup.position.set(Math.cos(s2.angle + Math.PI) * 6.5, 0, Math.sin(s2.angle + Math.PI) * 6.5);
+                sunLight.position.copy(sunGroup.position);
+                if (habZoneMesh) habZoneMesh.position.set(sunGroup.position.x, -0.05, sunGroup.position.z);
+
+                s2.group.position.set(Math.cos(s2.angle) * 8.5, 0, Math.sin(s2.angle) * 8.5);
+                s2.light.position.copy(s2.group.position);
+
+                s3.group.position.set(Math.cos(s3.angle) * s3.dist, Math.sin(s3.angle * 0.7) * 4, Math.sin(s3.angle) * s3.dist);
+                s3.light.position.copy(s3.group.position);
+            } else if (currentSystemType === 'sirius' && sunAlive && companionStars.length >= 1) {
+                const sb = companionStars[0];
+                sb.angle += sb.speed * dt;
+                sunGroup.position.set(Math.cos(sb.angle + Math.PI) * 2.2, 0, Math.sin(sb.angle + Math.PI) * 2.2);
+                sunLight.position.copy(sunGroup.position);
+                if (habZoneMesh) habZoneMesh.position.set(sunGroup.position.x, -0.05, sunGroup.position.z);
+
+                sb.group.position.set(Math.cos(sb.angle) * sb.dist, Math.sin(sb.angle * 1.4) * 1.6, Math.sin(sb.angle) * sb.dist);
+                sb.light.position.copy(sb.group.position);
+                if (sb.ring) sb.ring.rotation.z += 2.6 * dt;
+
+                if (companionStars.length >= 2) {
+                    const sc = companionStars[1];
+                    sc.angle += sc.speed * dt;
+                    sc.group.position.set(
+                        sb.group.position.x + Math.cos(sc.angle) * sc.dist,
+                        sb.group.position.y + Math.sin(sc.angle * 1.2) * 0.6,
+                        sb.group.position.z + Math.sin(sc.angle) * sc.dist
+                    );
+                    sc.light.position.copy(sc.group.position);
+                }
+            } else {
+                sunLight.position.copy(sunGroup.position);
+                if (habZoneMesh) habZoneMesh.position.set(sunGroup.position.x, -0.05, sunGroup.position.z);
+            }
+
+            if (supernovaWave) {
+                supernovaWave.scale.x += 28 * dt;
+                supernovaWave.scale.y += 28 * dt;
+                supernovaWave.material.opacity -= 0.42 * dt;
+                if (supernovaWave.material.opacity <= 0) {
+                    scene.remove(supernovaWave);
+                    supernovaWave = null;
+                }
+            }
+
+            blackHoles.forEach(bh => {
+                bh.disk.rotation.z += 2.2 * dt;
+            });
+
+            wormholes.forEach(wh => {
+                wh.a.innerSwirl.rotation.z += 3.5 * dt;
+                wh.b.innerSwirl.rotation.z -= 3.5 * dt;
+                wh.a.outerRing.rotation.z += 1.5 * dt;
+                wh.b.outerRing.rotation.z -= 1.5 * dt;
+            });
+
+            for (let m = methaneClouds.length - 1; m >= 0; m--) {
+                const mc = methaneClouds[m];
+                mc.life -= dt;
+                mc.group.rotation.y += 0.7 * dt;
+
+                const magmaPlanet = bodies.find(b => b.stage === 'magma');
+                if (magmaPlanet) {
+                    const targetPos = magmaPlanet.group.position.clone().add(new THREE.Vector3(0, magmaPlanet.currentRadius + 1.5, 0));
+                    mc.group.position.lerp(targetPos, 1.8 * dt);
+
+                    if (mc.group.position.distanceTo(targetPos) < 2.2) {
+                        magmaPlanet.stage = 'methane_planet';
+                        magmaPlanet.name = 'Metan Okeanlı Planet';
+                        magmaPlanet.icon = '🌊';
+                        magmaPlanet.age = '0.45 Milyard İl (Soyumuş)';
+                        magmaPlanet.crustDesc = 'Maye Metan Okeanı və Quru';
+                        magmaPlanet.mantleDesc = 'Soyuyan Silikat Mantiya';
+                        magmaPlanet.mesh.material.map = getPlanetTexture('methane_ocean');
+                        magmaPlanet.mesh.material.needsUpdate = true;
+
+                        spawnExplosion(magmaPlanet.group.position, 0x22d3ee, 28);
+                        setTip('🌊 Metan Buludu yağdı! Maqma soyudu və METAN OKEANLI GEZEGEN yarandı!');
+                        scene.remove(mc.group);
+                        methaneClouds.splice(m, 1);
+                        if (selectedBody === magmaPlanet) selectBody(magmaPlanet);
+                        buildQuickBar();
+                        continue;
+                    }
+                }
+
+                if (mc.life <= 0) {
+                    scene.remove(mc.group);
+                    methaneClouds.splice(m, 1);
+                }
+            }
+
+            for (let i = bodies.length - 1; i >= 0; i--) {
+                const b = bodies[i];
+                if (!b) continue;
+
+                b.mesh.rotation.y += (b.stage === 'magnetar' ? 12.0 : (b.stage === 'neutron_star' ? 8.5 : 0.6)) * dt;
+                if (b.siriusAura) {
+                    b.siriusAura.rotation.z += 2.2 * dt;
+                    b.siriusAura.rotation.y += 1.4 * dt;
+                    if (companionStars.length > 0) {
+                        const dSiriusB = b.group.position.distanceTo(companionStars[0].group.position);
+                        const boost = dSiriusB < 26 ? 1.22 : 1.0;
+                        b.siriusAura.scale.set(boost, boost, boost);
+                    }
+                }
+                if (b.pulsarBeam) {
+                    b.pulsarBeam.rotation.y += (b.stage === 'magnetar' ? 14.0 : 9.0) * dt;
+                }
+                b.moonObjs.forEach(m => {
+                    m.angle += m.speed * dt;
+                    m.mesh.position.set(Math.cos(m.angle) * m.dist, 0, Math.sin(m.angle) * m.dist);
+                });
+
+                if (b.teleportCooldown && b.teleportCooldown > 0) {
+                    b.teleportCooldown -= dt;
+                }
+
+                if ((!b.teleportCooldown || b.teleportCooldown <= 0) && wormholes.length > 0) {
+                    for (const wh of wormholes) {
+                        const distA = b.group.position.distanceTo(wh.a.group.position);
+                        const distB = b.group.position.distanceTo(wh.b.group.position);
+                        let exitPortal = null;
+                        let entryPortal = null;
+
+                        if (distA < wh.a.radius + b.currentRadius * 0.45) {
+                            entryPortal = wh.a;
+                            exitPortal = wh.b;
+                        } else if (distB < wh.b.radius + b.currentRadius * 0.45) {
+                            entryPortal = wh.b;
+                            exitPortal = wh.a;
+                        }
+
+                        if (exitPortal) {
+                            spawnExplosion(entryPortal.group.position, 0x38bdf8, 22);
+                            const outDir = new THREE.Vector3(Math.cos(b.angle + 0.5), 0, Math.sin(b.angle + 0.5)).normalize();
+                            const offsetDist = exitPortal.radius + b.currentRadius + 1.8;
+                            b.group.position.copy(exitPortal.group.position).addScaledVector(outDir, offsetDist);
+                            spawnExplosion(b.group.position, 0xfb923c, 22);
+
+                            if (!b.isThrown) {
+                                const relX = b.group.position.x - sunGroup.position.x;
+                                const relZ = b.group.position.z - sunGroup.position.z;
+                                b.orbitRadius = Math.hypot(relX, relZ);
+                                b.angle = Math.atan2(relZ, relX);
+                                updateOrbitRing(b);
+                            }
+
+                            b.teleportCooldown = 2.5;
+                            setTip(`🌀 ${b.name} Soxulcan Dəliyindən keçərək kosmosun digər nöqtəsinə teleportasiya olundu!`);
+                            break;
+                        }
+                    }
+                }
+
+                let swallowedByBH = false;
+                for (const bh of blackHoles) {
+                    const toBH = new THREE.Vector3().subVectors(bh.group.position, b.group.position);
+                    const distBH = toBH.length();
+                    if (distBH < bh.radius + b.currentRadius * 0.6) {
+                        spawnExplosion(b.group.position, 0xc084fc, 35);
+                        setTip(`🕳️ ${b.name} Qara Dəlik tərəfindən uduldu!`);
+                        removeBody(b);
+                        swallowedByBH = true;
+                        break;
+                    } else if (distBH < 45) {
+                        if (!b.isThrown) {
+                            b.isThrown = true;
+                            const tangent = new THREE.Vector3(-Math.sin(b.angle), 0, Math.cos(b.angle)).multiplyScalar(b.speed * b.orbitRadius * 0.45);
+                            b.vx = tangent.x;
+                            b.vz = tangent.z;
+                        }
+                        const pull = (bh.mass / (distBH * distBH)) * dt;
+                        toBH.normalize().multiplyScalar(pull);
+                        b.vx += toBH.x;
+                        b.vz += toBH.z;
+                    }
+                }
+                if (swallowedByBH) continue;
+
+                if (b.stage === 'neutron_star' || b.stage === 'magnetar') {
+                    const isMag = b.stage === 'magnetar';
+                    const influenceRange = isMag ? 36 : 24;
+                    const pullStrength = isMag ? 780 : 420;
+                    for (const other of bodies) {
+                        if (other === b || other.stage === 'neutron_star' || other.stage === 'magnetar') continue;
+                        const toNeutron = new THREE.Vector3().subVectors(b.group.position, other.group.position);
+                        const distN = toNeutron.length();
+                        if (distN < influenceRange && distN > 1.5) {
+                            if (!other.isThrown) {
+                                other.isThrown = true;
+                                const tangent = new THREE.Vector3(-Math.sin(other.angle), 0, Math.cos(other.angle)).multiplyScalar(other.speed * other.orbitRadius * 0.45);
+                                other.vx = tangent.x;
+                                other.vz = tangent.z;
+                            }
+                            const pullN = (pullStrength / (distN * distN)) * dt;
+                            toNeutron.normalize().multiplyScalar(pullN);
+                            other.vx += toNeutron.x;
+                            other.vz += toNeutron.z;
+                        }
+                    }
+                }
+                if (b.stage === 'red_dwarf') {
+                    const captureRange = 28;
+                    for (const other of bodies) {
+                        if (other === b || other.stage === 'red_dwarf' || other.stage === 'brown_dwarf' || other.stage === 'neutron_star' || other.stage === 'magnetar') continue;
+                        if (draggedPlanet === other) continue;
+                        const offset = new THREE.Vector3().subVectors(other.group.position, b.group.position);
+                        const distRD = offset.length();
+                        if (distRD < captureRange && distRD > b.currentRadius + other.currentRadius + 1.2) {
+                            other.isThrown = false;
+                            if (other.dwarfHost !== b) {
+                                other.dwarfHost = b;
+                                other.dwarfOrbitDist = Math.max(b.currentRadius + other.currentRadius + 2.5, distRD);
+                                other.dwarfOrbitAngle = Math.atan2(offset.z, offset.x);
+                            }
+                        } else if (other.dwarfHost === b && distRD >= captureRange) {
+                            other.dwarfHost = null;
+                        }
+                    }
+                }
+
+                if (draggedPlanet !== b) {
+                    for (const cs of companionStars) {
+                        const toStar = new THREE.Vector3().subVectors(cs.group.position, b.group.position);
+                        const dStar = toStar.length();
+                        if (dStar < cs.radius + b.currentRadius * 0.65) {
+                            spawnExplosion(b.group.position, 0xf97316, 30);
+                            setTip(`🔥 ${b.name} ${cs.name} tərəfindən uduldu!`);
+                            removeBody(b);
+                            swallowedByBH = true;
+                            break;
+                        }
+                    }
+                    if (swallowedByBH) continue;
+
+                    if (b.dwarfHost && bodies.includes(b.dwarfHost)) {
+                        b.dwarfOrbitAngle += (1.35 * b.speedMult) * dt;
+                        b.group.position.set(
+                            b.dwarfHost.group.position.x + Math.cos(b.dwarfOrbitAngle) * b.dwarfOrbitDist,
+                            0,
+                            b.dwarfHost.group.position.z + Math.sin(b.dwarfOrbitAngle) * b.dwarfOrbitDist
+                        );
+                    } else if (b.isThrown) {
+                        b.group.position.x += b.vx * dt;
+                        b.group.position.z += b.vz * dt;
+                        if (sunAlive) {
+                            const dxSun = b.group.position.x - sunGroup.position.x;
+                            const dzSun = b.group.position.z - sunGroup.position.z;
+                            const r = Math.hypot(dxSun, dzSun);
+                            if (r > 1) {
+                                const grav = (190 / (r * r)) * dt;
+                                b.vx -= (dxSun / r) * grav;
+                                b.vz -= (dzSun / r) * grav;
+                            }
+                        }
+                    } else {
+                        b.angle += (b.speed * b.speedMult * 0.35) * dt;
+                        b.group.position.set(
+                            sunGroup.position.x + Math.cos(b.angle) * b.orbitRadius,
+                            0,
+                            sunGroup.position.z + Math.sin(b.angle) * b.orbitRadius
+                        );
+                        b.orbitLine.position.set(sunGroup.position.x, 0, sunGroup.position.z);
+                    }
+                }
+
+                evaluatePlanetClimate(b);
+            }
+
+            checkPlanetCollisions();
+
+            if (currentSystemType === 'galaxy_sandbox' && galaxies.length > 0) {
+                for (let i = 0; i < galaxies.length; i++) {
+                    const g = galaxies[i];
+                    g.starPoints.rotation.y += g.rotSpeed * dt;
+                    g.bhDisk.rotation.z += 1.9 * dt;
+                    g.giantAngle += g.rotSpeed * 1.35 * dt;
+                    g.giantGroup.position.set(
+                        Math.cos(g.giantAngle) * g.giantDist,
+                        0.4,
+                        Math.sin(g.giantAngle) * g.giantDist
+                    );
+
+                    if (draggedGalaxy !== g) {
+                        for (let j = 0; j < galaxies.length; j++) {
+                            if (i === j) continue;
+                            const other = galaxies[j];
+                            const toOther = new THREE.Vector3().subVectors(other.group.position, g.group.position);
+                            const distG = toOther.length();
+                            if (distG > 2) {
+                                const pullG = (185 / (distG * distG)) * dt;
+                                toOther.normalize().multiplyScalar(pullG);
+                                g.vx += toOther.x;
+                                g.vz += toOther.z;
+                            }
+                        }
+                        g.group.position.x += g.vx * dt;
+                        g.group.position.z += g.vz * dt;
+                    }
+                }
+                checkGalaxyCollisions();
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.mesh.position.addScaledVector(pt.vel, dt);
+                pt.life -= dt;
+                pt.mesh.material.opacity = Math.max(0, pt.life / pt.maxLife);
+                if (pt.life <= 0) {
+                    scene.remove(pt.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function updateLabels() {
+            const halfW = window.innerWidth / 2;
+            const halfH = window.innerHeight / 2;
+            const v = new THREE.Vector3();
+
+            bodies.forEach(b => {
+                v.copy(b.group.position);
+                v.y += b.currentRadius + 1.1;
+                v.project(camera);
+                if (v.z > 1) {
+                    b.labelEl.style.opacity = '0';
+                } else {
+                    b.labelEl.style.opacity = '1';
+                    b.labelEl.style.left = `${v.x * halfW + halfW}px`;
+                    b.labelEl.style.top = `${-v.y * halfH + halfH}px`;
+                }
+            });
+
+            galaxies.forEach(g => {
+                v.copy(g.group.position);
+                v.y += 6.5;
+                v.project(camera);
+                if (v.z > 1) {
+                    g.labelEl.style.opacity = '0';
+                } else {
+                    g.labelEl.style.opacity = '1';
+                    g.labelEl.style.left = `${v.x * halfW + halfW}px`;
+                    g.labelEl.style.top = `${-v.y * halfH + halfH}px`;
+                }
+
+                v.copy(g.group.position);
+                v.y -= 2.8;
+                v.project(camera);
+                if (v.z > 1) {
+                    g.bhLabelEl.style.opacity = '0';
+                } else {
+                    g.bhLabelEl.style.opacity = '1';
+                    g.bhLabelEl.style.left = `${v.x * halfW + halfW}px`;
+                    g.bhLabelEl.style.top = `${-v.y * halfH + halfH}px`;
+                }
+
+                g.giantGroup.getWorldPosition(v);
+                v.y += g.giantRadius + 1.1;
+                v.project(camera);
+                if (v.z > 1) {
+                    g.starLabelEl.style.opacity = '0';
+                } else {
+                    g.starLabelEl.style.opacity = '1';
+                    g.starLabelEl.style.left = `${v.x * halfW + halfW}px`;
+                    g.starLabelEl.style.top = `${-v.y * halfH + halfH}px`;
+                }
+            });
+        }
+
+        function setTip(text) {
+            document.getElementById('tip-banner').innerText = text;
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            document.getElementById('btn-pause').innerText = isPaused ? '▶️' : '⏸️';
+        }
+
+        function toggleDragMode() {
+            dragMode = !dragMode;
+            const btn = document.getElementById('btn-drag-mode');
+            btn.innerText = dragMode ? '✋ Tərpət' : '🎥 Kamera';
+            btn.className = dragMode
+                ? 'glass-panel px-2 py-1.5 rounded-lg text-[10px] font-bold text-emerald-300 border-emerald-400/50 bg-emerald-950/50'
+                : 'glass-panel px-2 py-1.5 rounded-lg text-[10px] font-bold text-slate-300';
+        }
+
+        function resetSolarSystem() {
+            try {
+                bodies.forEach(b => {
+                    scene.remove(b.group);
+                    scene.remove(b.orbitLine);
+                    b.labelEl.remove();
+                });
+                bodies = [];
+                clearSandboxEffects();
+                clearCompanionStars();
+                clearGalaxies();
+                document.getElementById('galaxy-controls-bar').classList.add('hidden');
+
+                const rem = scene.getObjectByName('remnant');
+                if (rem) scene.remove(rem);
+
+                sunAlive = true;
+                sunGroup.visible = true;
+                if (habZoneMesh) habZoneMesh.visible = (currentSystemType !== 'galaxy_sandbox');
+                sunGroup.position.set(0, 0, 0);
+                sunLight.position.set(0, 0, 0);
+                sunLight.intensity = 3.2;
+
+                closeInspector();
+                camTarget.set(0, 0, 0);
+                updateCameraPosition();
+
+                document.getElementById('kelvin-slider').value = 5778;
+                updateSunKelvin(5778);
+
+                if (currentSystemType === 'galaxy_sandbox') {
+                    sunAlive = false;
+                    sunGroup.visible = false;
+                    if (habZoneMesh) habZoneMesh.visible = false;
+                    document.getElementById('galaxy-controls-bar').classList.remove('hidden');
+
+                    createGalaxy({
+                        name: 'Süd Yolu (Milky Way)',
+                        bhName: 'Sagittarius A* Qara Dəlik',
+                        bhMassText: '4.3 Milyon Günəş Kütləsi',
+                        giantStarName: 'Stephenson 2-18 (Ən Böyük Ulduz)',
+                        giantStarDesc: '2150 Günəş Radiuslu Qırmızı Hipernəhəng',
+                        giantStarColor: 0xf97316,
+                        giantStarRadius: 1.65,
+                        coreColor: 0xfef08a,
+                        armColor: 0x38bdf8,
+                        diskColor: 0xc084fc,
+                        arms: 4,
+                        spin: 0.20,
+                        radius: 29,
+                        bhRadius: 2.2,
+                        pos: new THREE.Vector3(-34, 0, -10),
+                        vx: 1.4,
+                        vz: 0.4
+                    });
+
+                    createGalaxy({
+                        name: 'Andromeda (M31)',
+                        bhName: 'M31* Super Qara Dəlik',
+                        bhMassText: '140 Milyon Günəş Kütləsi',
+                        giantStarName: 'AE Andromedae (Hipernəhəng)',
+                        giantStarDesc: 'Parlaq Mavi Dəyişən Hipernəhəng',
+                        giantStarColor: 0x67e8f9,
+                        giantStarRadius: 1.75,
+                        coreColor: 0xe0f2fe,
+                        armColor: 0xa855f7,
+                        diskColor: 0xf472b6,
+                        arms: 4,
+                        spin: 0.18,
+                        radius: 32,
+                        bhRadius: 2.5,
+                        pos: new THREE.Vector3(36, 0, 12),
+                        vx: -1.5,
+                        vz: -0.5
+                    });
+
+                    createGalaxy({
+                        name: 'Üçbucaq (M33)',
+                        bhName: 'M33 Mərkəz Qara Dəliyi',
+                        bhMassText: '1.5 Milyon Günəş Kütləsi',
+                        giantStarName: 'Var 83 Hipernəhəngi',
+                        giantStarDesc: 'Nəhəng İsti Mavi Ulduz',
+                        giantStarColor: 0x93c5fd,
+                        giantStarRadius: 1.35,
+                        coreColor: 0xfde047,
+                        armColor: 0x34d399,
+                        diskColor: 0x38bdf8,
+                        arms: 3,
+                        spin: 0.24,
+                        radius: 22,
+                        bhRadius: 1.8,
+                        pos: new THREE.Vector3(0, 0, -48),
+                        vx: 0,
+                        vz: 1.6
+                    });
+
+                    createGalaxy({
+                        name: 'Sombrero (M104)',
+                        bhName: 'M104 Nüvə Qara Dəliyi',
+                        bhMassText: '1 Milyard Günəş Kütləsi',
+                        giantStarName: 'M104 Qırmızı Nəhəngi',
+                        giantStarDesc: 'Parlaq Yaşlı Nəhəng Ulduz',
+                        giantStarColor: 0xfacc15,
+                        giantStarRadius: 1.5,
+                        coreColor: 0xfef9c3,
+                        armColor: 0xf59e0b,
+                        diskColor: 0xfbbf24,
+                        arms: 6,
+                        spin: 0.16,
+                        radius: 24,
+                        bhRadius: 2.3,
+                        pos: new THREE.Vector3(-56, 0, 28),
+                        vx: 1.2,
+                        vz: -0.7
+                    });
+
+                    createGalaxy({
+                        name: 'Burulğan (M51)',
+                        bhName: 'M51 Mərkəz Qara Dəliyi',
+                        bhMassText: '12 Milyon Günəş Kütləsi',
+                        giantStarName: 'M51 Mavi Supernəhəngi',
+                        giantStarDesc: 'Gənc Parlaq Mavi Ulduz',
+                        giantStarColor: 0x818cf8,
+                        giantStarRadius: 1.45,
+                        coreColor: 0xfef08a,
+                        armColor: 0x22d3ee,
+                        diskColor: 0xa855f7,
+                        arms: 4,
+                        spin: 0.22,
+                        radius: 23,
+                        bhRadius: 1.9,
+                        pos: new THREE.Vector3(58, 0, -26),
+                        vx: -1.3,
+                        vz: 0.8
+                    });
+
+                    createGalaxy({
+                        name: 'Ulduz Doğuşu (M82)',
+                        bhName: 'M82 İfrat Qara Dəlik',
+                        bhMassText: '30 Milyon Günəş Kütləsi',
+                        giantStarName: 'R136a1 Hipernəhəngi',
+                        giantStarDesc: '265 Günəş Kütləli Mavi Hipernəhəng',
+                        giantStarColor: 0x38bdf8,
+                        giantStarRadius: 1.75,
+                        coreColor: 0xf0f9ff,
+                        armColor: 0xf43f5e,
+                        diskColor: 0x67e8f9,
+                        arms: 5,
+                        spin: 0.25,
+                        radius: 21,
+                        bhRadius: 2.0,
+                        pos: new THREE.Vector3(-24, 0, 54),
+                        vx: 0.6,
+                        vz: -1.3
+                    });
+
+                    createGalaxy({
+                        name: 'Elliptik Nəhəng (M87)',
+                        bhName: 'Powehi (M87*) Qara Dəlik',
+                        bhMassText: '6.5 Milyard Günəş Kütləsi',
+                        giantStarName: 'M87 Hipernəhəngi',
+                        giantStarDesc: 'Nəhəng Qızılı-Narıncı Ulduz',
+                        giantStarColor: 0xfb923c,
+                        giantStarRadius: 1.85,
+                        coreColor: 0xfde68a,
+                        armColor: 0xf97316,
+                        diskColor: 0xf43f5e,
+                        arms: 7,
+                        spin: 0.14,
+                        radius: 26,
+                        bhRadius: 2.8,
+                        pos: new THREE.Vector3(28, 0, 52),
+                        vx: -0.7,
+                        vz: -1.2
+                    });
+
+                    createGalaxy({
+                        name: 'Təkər Qalaktikası',
+                        bhName: 'Halqa Nüvə Qara Dəliyi',
+                        bhMassText: '25 Milyon Günəş Kütləsi',
+                        giantStarName: 'Təkər Mavi Nəhəngi',
+                        giantStarDesc: 'Mavi Halqada Doğulmuş Ulduz',
+                        giantStarColor: 0x2dd4bf,
+                        giantStarRadius: 1.4,
+                        coreColor: 0xe0f2fe,
+                        armColor: 0x2dd4bf,
+                        diskColor: 0x38bdf8,
+                        arms: 6,
+                        spin: 0.19,
+                        radius: 24,
+                        bhRadius: 1.9,
+                        pos: new THREE.Vector3(0, 0, 74),
+                        vx: 0,
+                        vz: -1.5
+                    });
+
+                    camRadius = 165;
+                    updateCameraPosition();
+                    setTip('🌀 QALAKTİKALAR DÜNYASI: 8 qalaktika yaradıldı! Onları sürüşdürüb çarpışdır və ya "💥 Hamısını Çarpışdır!" düyməsinə bas!');
+                } else if (currentSystemType === 'trinary') {
+                    buildTrinaryStars();
+                    camRadius = 128;
+                    updateCameraPosition();
+                    ALPHA_CENTAURI_DATA.forEach(d => createBody(d));
+                    setTip('✨ ÜÇLÜ ULDUZ SİSTEMİ: 3 ulduz və 6 ekzoplanet orbitdə dövr edir!');
+                } else if (currentSystemType === 'trappist1') {
+                    updateSunKelvin(2560);
+                    document.getElementById('kelvin-slider').value = 2560;
+                    camRadius = 85;
+                    updateCameraPosition();
+                    TRAPPIST1_DATA.forEach(d => createBody(d));
+                    setTip('🔴 TRAPPIST-1 SİSTEMİ: Qırmızı cırtdan ətrafında 7 Yer tipli ekzoplanet!');
+                } else if (currentSystemType === 'kepler186') {
+                    updateSunKelvin(3755);
+                    document.getElementById('kelvin-slider').value = 3755;
+                    camRadius = 92;
+                    updateCameraPosition();
+                    KEPLER186_DATA.forEach(d => createBody(d));
+                    setTip('🌿 KEPLER-186 SİSTEMİ: Yaşana bilən bölgədə Kepler-186f və 4 planet!');
+                } else if (currentSystemType === 'kepler90') {
+                    updateSunKelvin(6080);
+                    document.getElementById('kelvin-slider').value = 6080;
+                    camRadius = 125;
+                    updateCameraPosition();
+                    KEPLER90_DATA.forEach(d => createBody(d));
+                    setTip('🌟 KEPLER-90 SİSTEMİ: 8 ekzoplanetdən ibarət sıx sistem!');
+                } else if (currentSystemType === 'stephenson218') {
+                    sunRadius = 15.5;
+                    sunMat.color.setHex(0xf97316);
+                    sunGlowMat.color.setHex(0xdc2626);
+                    sunLight.color.setHex(0xfdba74);
+                    sunLight.intensity = 4.0;
+                    sunMesh.scale.set(sunRadius, sunRadius, sunRadius);
+                    sunGlow.scale.set(sunRadius, sunRadius, sunRadius);
+                    habInner = 54;
+                    habOuter = 74;
+                    updateHabitableZoneMesh();
+                    document.getElementById('sun-stage-label').innerText = 'Qırmızı Hipernəhəng';
+                    camRadius = 165;
+                    updateCameraPosition();
+                    STEPHENSON218_DATA.forEach(d => createBody(d));
+                    setTip('🔥 STEPHENSON 2-18: Nəhəng qırmızı hipernəhəng və 5 özəl ekzoplanet!');
+                } else if (currentSystemType === 'sirius') {
+                    buildSiriusStars();
+                    habInner = 38;
+                    habOuter = 54;
+                    updateHabitableZoneMesh();
+                    camRadius = 135;
+                    updateCameraPosition();
+                    SIRIUS_DATA.forEach(d => createBody(d));
+                    setTip('🔵 SİRİUS SİSTEMİ: Sirius A, Sirius B + Sirius C və 5 özəl planet!');
+                } else {
+                    camRadius = 115;
+                    updateCameraPosition();
+                    SOLAR_DATA.filter(d => !d.spawnOnly).forEach(d => createBody(d));
+                    setTip('✋ Asteroidləri çarpışdırıb Maqma Planet yarat, Metan Buludu ilə soyut!');
+                }
+
+                buildQuickBar();
+            } catch (err) {
+                console.error('Sistem sıfırlanarkən xəta:', err);
+                setTip('⚠️ Sistem yüklənərkən xəta baş verdi.');
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        let lastTime = performance.now();
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const rawDt = (now - lastTime) / 1000;
+            lastTime = now;
+            const dt = Math.min(0.05, Math.max(0.001, rawDt || 0.016));
+
+            try {
+                updateSimulation(dt);
+                updateLabels();
+                renderer.render(scene, camera);
+                if (selectedBody && !document.getElementById('inspector-panel').classList.contains('hidden')) {
+                    miniRenderer.render(miniScene, miniCamera);
+                }
+            } catch (err) {
+                console.error('Animasiya dövründə xəta:', err);
+            }
+        }
+
+        buildSpawnMenu();
+        resetSolarSystem();
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
